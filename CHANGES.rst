@@ -17,7 +17,8 @@ Changes:
 
 Fixes:
 ------
-- No change.
+- Fix logging format placeholders in the ``collection_processor`` builtin process to employ the ``%s`` style
+  expected by ``pylint`` (``logging-format-style=old``), removing the need for ``E1205`` suppressions.
 
 .. _changes_6.19.0:
 
