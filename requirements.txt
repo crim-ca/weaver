@@ -45,7 +45,7 @@ cwltool @ git+https://github.com/crim-ca/cwltool.git@707e261270c341d21dd2b27e567
 cwlprov @ git+https://github.com/crim-ca/cwlprov-py.git@5df46d45badb8eb6d3c30b29f4016bf2afdd4029
 cwl-utils>=0.47
 # Pin prov to 3.3.0 to avoid any unexpected incompatibilities
-prov==3.3.0
+prov==3.3.1
 dnspython>=2.9.2  # not directly required, pinned by Snyk to avoid a vulnerability; via pymongo dependency
 docker>=7.2.0
 duration
@@ -92,7 +92,7 @@ pygeofilter[fes,backend-native]>=0.4.0
 # - https://github.com/crim-ca/weaver/issues/386
 # - https://github.com/celery/kombu/pull/1536
 # - https://github.com/celery/celery/pull/7834
-pymongo>=4.20.1  # either (pymongo>=4, kombu>=5.3.0b2) or (pymongo<4, celery<5.2)
+pymongo>=4.20.2  # either (pymongo>=4, kombu>=5.3.0b2) or (pymongo<4, celery<5.2)
 # FIXME: setuptools/pkg_resources deprecated dependency
 #   (https://github.com/Pylons/pyramid/issues/3731, https://github.com/pypa/setuptools/pull/5007)
 # below setuptools pin is placed here purposely instead of 'requirements-sys.txt' in order to keep it
@@ -112,7 +112,7 @@ python-box
 python-dateutil
 pytz
 pywps==4.8.1
-pyyaml>=6.0.3
+pyyaml>=6.0.4
 rdflib>=7.6.0  # pyup: ignore
 requests>=2.34.2
 requests_file
