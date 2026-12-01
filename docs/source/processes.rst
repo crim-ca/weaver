@@ -3454,8 +3454,9 @@ The ``vcs`` links identify application source repositories when ``codeRepository
     * - Links
       - :term:`Collection` and :term:`Item`
       - Links to Job status using ``processing-execution``, the process description using
-        ``processing-expression``, the :term:`CWL` package using two ``application`` links (``?f=json`` and ``?f=yaml``), submitted inputs using
-        ``application-input``, source code, URL inputs using ``derived_from``, provenance, results,
+        ``processing-expression``, the :term:`CWL` package using two ``application`` links
+        (``?f=json`` and ``?f=yaml`` with ``application/cwl+json`` and ``application/cwl+yaml`` media-types),
+        submitted inputs using ``application-input``, source code, URL inputs using ``derived_from``, provenance, results,
         outputs, and logs.
       - Connects documents to relevant execution, process, application, input, provenance, and result resources.
 

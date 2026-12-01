@@ -313,9 +313,9 @@ class TestSTACCollection:
             app_props = {"application:languages": ["CWL"], "application:entrypoint": "echo"}
             app_links = [link for link in coll["links"] if link["rel"] == "application"]
             assert app_links == [
-                {"rel": "application", "href": f"{package_url}?f=json", "type": ContentType.APP_JSON,
+                {"rel": "application", "href": f"{package_url}?f=json", "type": ContentType.APP_CWL_JSON,
                  "title": "Application Package (CWL) of the process in JSON representation.", **app_props},
-                {"rel": "application", "href": f"{package_url}?f=yaml", "type": ContentType.APP_YAML,
+                {"rel": "application", "href": f"{package_url}?f=yaml", "type": ContentType.APP_CWL_YAML,
                  "title": "Application Package (CWL) of the process in YAML representation.", **app_props},
             ]
             assert links["processing-expression"]["href"].endswith("/processes/test-process")

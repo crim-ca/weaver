@@ -598,11 +598,11 @@ class JobCollection(object):
                 make_link_json(get_path_kvp(package_url, f=fmt), "application",
                                f"Application Package (CWL) of the process in {fmt.upper()} representation.",
                                media_type, **app_props)
-                for fmt, media_type in [("json", ContentType.APP_JSON), ("yaml", ContentType.APP_YAML)]
+                for fmt, media_type in [("json", ContentType.APP_CWL_JSON), ("yaml", ContentType.APP_CWL_YAML)]
             )
             links.append(make_link_json(
                 package_url, "processing-software", "CWL application that produced the results.",
-                ContentType.APP_JSON, **app_props
+                ContentType.APP_CWL_JSON, **app_props
             ))
         if self.prov_enabled:
             links.extend(

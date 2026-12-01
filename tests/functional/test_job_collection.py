@@ -17,7 +17,7 @@ from weaver.execute import ExecuteMode, ExecuteResponse
 from weaver.formats import ContentType, repr_json
 from weaver.processes.constants import ProcessSchema
 from weaver.provenance import ProvenanceFormat
-from weaver.utils import parse_datetime, to_rfc3339
+from weaver.utils import load_file, parse_datetime, to_rfc3339
 from weaver.wps_restapi import swagger_definitions as sd
 
 if TYPE_CHECKING:
@@ -25,32 +25,20 @@ if TYPE_CHECKING:
 
     from weaver.typedefs import CWL, JSON
 
-JOB_ID = "{job-id}"
-PROCESS_ID = "test-stac-collection"
+PROCESS_ID = "DockerCopyImages"
 WPS_URL = "http://localhost"
 OUT_URL = f"{WPS_URL}/wpsoutputs"
-CWL_PASSTHROUGH = {
-    "cwlVersion": "v1.2",
-    "class": "CommandLineTool",
-    "baseCommand": "true",
-    "requirements": {
-        "InitialWorkDirRequirement": {"listing": ["$(inputs.raster)", "$(inputs.dataset)"]},
+FILE_DIGESTS = {
+    "dubai.tif": {
+        "checksum": "122037c7047efc85ad3793b7f154c3db3332406848657dc55f4b9282c964328cb800",
+        "multibase": "mEiA3xwR+/IWtN5O38VTD2zMyQGhIZX3FX0uSgslkMoy4AA",
     },
-    "inputs": {
-        "raster": {"type": "File"},
-        "dataset": {"type": "File"},
+    "wildfires.tif": {
+        "checksum": "12200b7d2b94ecce89879052be61929af906f0f07ad092139b65055fb05378a07dae",
+        "multibase": "mEiALfSuU7M6Jh5BSvmGSmvkG8PB60JITm2UFX7BTeKB9rg",
     },
-    "outputs": {
-        "raster": {
-            "type": "File",
-            "outputBinding": {"glob": "$(inputs.raster.basename)"},
-        },
-        "dataset": {
-            "type": "File",
-            "outputBinding": {"glob": "$(inputs.dataset.basename)"},
-        },
-    },
-}  # type: CWL
+}
+PACKAGE_PATH = os.path.join(os.path.dirname(__file__), "application-packages", "DockerCopyImages", "deploy.json")
 
 
 @pytest.mark.collection
@@ -90,23 +78,16 @@ class TestJobCollectionStac(WpsConfigBase):
         """
         Deploys and executes the process with the local resources, requesting the :term:`Collection` response.
         """
-        body = {
-            "processDescription": {"id": PROCESS_ID, "version": "1.2.3"},
-            "executionUnit": [{"unit": CWL_PASSTHROUGH}],
-        }
+        body = load_file(PACKAGE_PATH)
         self.deploy_process(body, describe_schema=ProcessSchema.OGC)
         data = {
             "mode": ExecuteMode.ASYNC,
             "response": ExecuteResponse.COLLECTION,
             "inputs": {
-                "raster": {
-                    "href": f"file://{os.path.join(TRANSFORM_PATH, 'wildfires.tif')}",
-                    "type": ContentType.IMAGE_GEOTIFF,
-                },
-                "dataset": {
-                    "href": f"file://{os.path.join(RESOURCES_PATH, 'test.nc')}",
-                    "type": ContentType.APP_NETCDF,
-                },
+                "input_files": [
+                    {"href": f"file://{os.path.join(TRANSFORM_PATH, name)}", "type": ContentType.IMAGE_TIFF}
+                    for name in ["wildfires.tif", "dubai.tif"]
+                ],
             },
         }
         with contextlib.ExitStack() as stack:
@@ -130,38 +111,46 @@ class TestJobCollectionStac(WpsConfigBase):
         job_url = f"{WPS_URL}/processes/{PROCESS_ID}/jobs/{job_id}"
         coll_url = f"{OUT_URL}/{job_id}-collection"
         coll_dir = os.path.join(self.out_dir, f"{job_id}-collection")
-        item_id = f"{job_id}-0"
+        item_ids = [f"{job_id}-0", f"{job_id}-1"]
 
         resp = self.app.get(status_url, headers=self.json_headers)
-        status = resp.json
-        coll_link = [link["href"] for link in status["links"] if link["rel"] == "collection" and "profile" in link]
+        coll_link = [link["href"] for link in resp.json["links"] if link["rel"] == "collection" and "profile" in link]
         assert coll_link == [f"{job_url}/results?response=collection"]
         resp = self.app.get(f"{status_url}/results", headers=self.json_headers, expect_errors=True)
         assert resp.status_code == 303
         assert resp.headers["Location"] == f"{coll_url}/collection.json"
-        for rel_path in ["collection.json", f"items/{item_id}.json", "items/index.json", "assets/results.json"]:
+        rel_paths = ["collection.json", "items/index.json", "assets/results.json"]
+        rel_paths += [f"items/{item_id}.json" for item_id in item_ids]
+        for rel_path in rel_paths:
             assert os.path.isfile(os.path.join(coll_dir, rel_path)), f"Expected collection file [{rel_path}]."
 
         with open(os.path.join(coll_dir, "collection.json"), encoding="utf-8") as stream:
             collection = json.load(stream)
-        with open(os.path.join(coll_dir, "items", f"{item_id}.json"), encoding="utf-8") as stream:
-            item = json.load(stream)
+        items = []
+        for item_id in item_ids:
+            with open(os.path.join(coll_dir, "items", f"{item_id}.json"), encoding="utf-8") as stream:
+                items.append(json.load(stream))
 
         dt = collection["extent"]["temporal"]["interval"][0][0]
         assert to_rfc3339(parse_datetime(dt)) == dt, "Job time must be a valid RFC-3339 datetime."
-        raster_href = f"file://{os.path.join(TRANSFORM_PATH, 'wildfires.tif')}"
-        dataset_href = f"file://{os.path.join(RESOURCES_PATH, 'test.nc')}"
+
+        wildfires = os.path.join(TRANSFORM_PATH, "wildfires.tif")
+        dubai = os.path.join(TRANSFORM_PATH, "dubai.tif")
+        input_refs = [{"href": f"file://{path}", "type": ContentType.IMAGE_TIFF} for path in [wildfires, dubai]]
         bbox = [-121.54833984375, 39.85839843749999, -120.9287109375, 40.31103515624999]
         lineage = f"Job [{job_id}] of Process [{PROCESS_ID}] executed on [{WPS_URL}]."
+        out_lineage = f"Outputs [output_files]. Result generated by {lineage}"
         processing = {
             "processing:facility": WPS_URL,
             "processing:datetime": dt,
             "processing:level": "L4",
-            "processing:software": {"alpine": "latest", PROCESS_ID: "1.2.3"},
-            "processing:version": "1.2.3",
+            "processing:software": {"debian": "stretch-slim", PROCESS_ID: "0.0.1"},
+            "processing:version": "0.0.1",
         }
-        application = {"application:languages": ["CWL"], "application:entrypoint": "true"}
+        application = {"application:languages": ["CWL"], "application:entrypoint": "cp"}
         package_url = f"{WPS_URL}/processes/{PROCESS_ID}/package"
+        coll_ref = {"href": f"{coll_url}/collection.json", "type": ContentType.APP_JSON,
+                    "title": "Job results collection."}
         ref_links = [
             {"href": job_url, "rel": "processing-execution", "type": ContentType.APP_JSON, "title": "Job status."},
             {"href": f"{job_url}/results", "rel": sd.OGC_API_PROC_REL_JOB_RESULTS_URI, "type": ContentType.APP_JSON,
@@ -179,44 +168,21 @@ class TestJobCollectionStac(WpsConfigBase):
              "title": "Job inputs submitted to the process."},
             {"href": WPS_URL, "rel": "application-platform", "type": ContentType.APP_JSON,
              "title": "Server that executed the process.", "vcs:tag": __version__},
-            {"href": f"{package_url}?f=json", "rel": "application", "type": ContentType.APP_JSON,
+            {"href": f"{package_url}?f=json", "rel": "application", "type": ContentType.APP_CWL_JSON,
              "title": "Application Package (CWL) of the process in JSON representation.", **application},
-            {"href": f"{package_url}?f=yaml", "rel": "application", "type": ContentType.APP_YAML,
+            {"href": f"{package_url}?f=yaml", "rel": "application", "type": ContentType.APP_CWL_YAML,
              "title": "Application Package (CWL) of the process in YAML representation.", **application},
-            {"href": package_url, "rel": "processing-software", "type": ContentType.APP_JSON,
+            {"href": package_url, "rel": "processing-software", "type": ContentType.APP_CWL_JSON,
              "title": "CWL application that produced the results.", **application},
             *[
                 {"href": f"{job_url}/prov?f={fmt}", "rel": "https://www.w3.org/ns/prov",
                  "type": ProvenanceFormat.as_media_type(fmt), "title": "Job provenance."}
                 for fmt in ProvenanceFormat.formats()
             ],
-            {"href": raster_href, "rel": "derived_from", "title": "Job input [raster].", "id": "raster",
-             "type": ContentType.IMAGE_GEOTIFF},
-            {"href": dataset_href, "rel": "derived_from", "title": "Job input [dataset].", "id": "dataset",
-             "type": ContentType.APP_NETCDF},
-        ]
-        collection_links = [
-            {"href": f"{coll_url}/collection.json", "rel": "self", "type": ContentType.APP_JSON,
-             "title": "Job results collection."},
-            {"href": f"{coll_url}/collection.json", "rel": "root", "type": ContentType.APP_JSON,
-             "title": "Job results collection."},
-            {"href": f"{coll_url}/items/index.json", "rel": "items", "type": ContentType.APP_GEOJSON,
-             "title": "Job results items."},
-            {"href": f"{coll_url}/items/{item_id}.json", "rel": "item", "type": ContentType.APP_GEOJSON,
-             "title": f"Result Item [{item_id}].", "id": item_id},
-        ]
-        item_links = [
-            {"href": f"{coll_url}/items/{item_id}.json", "rel": "self", "type": ContentType.APP_GEOJSON,
-             "title": f"Result Item [{item_id}]."},
             *[
-                {"href": f"{coll_url}/collection.json", "rel": rel, "type": ContentType.APP_JSON,
-                 "title": "Job results collection."}
-                for rel in ["root", "parent", "collection"]
-            ],
-            *[
-                {"href": f"{job_url}/results/{out_id}", "rel": "alternate", "type": ContentType.APP_JSON,
-                 "title": f"Job result of output [{out_id}]."}
-                for out_id in ["raster", "dataset"]
+                {"href": ref["href"], "rel": "derived_from", "title": "Job input [input_files].",
+                 "id": "input_files", "type": ref["type"]}
+                for ref in input_refs
             ],
         ]
         expected_collection = {
@@ -225,7 +191,9 @@ class TestJobCollectionStac(WpsConfigBase):
             "stac_extensions": [STAC_EXT_PROCESSING, STAC_EXT_APPLICATION, STAC_EXT_VCS],
             "id": job_id,
             "title": f"Results of Job {job_id}",
-            "description": f"Results of Job [{job_id}] from Process [{PROCESS_ID}].",
+            "description": (
+                f"Results of Job [{job_id}] from Process [Mock docker with pass-through images via shell copy.]."
+            ),
             "keywords": ["weaver", "job", "results", PROCESS_ID, "application"],
             "license": "other",
             "providers": [{
@@ -238,12 +206,12 @@ class TestJobCollectionStac(WpsConfigBase):
                 "processing:expression": {
                     "format": sd.OGC_API_PROC_PROFILE_PROC_DESC_URI,
                     "expression": self.describe_process(PROCESS_ID),
-                    "parameters": {"inputs": {"raster": {"href": raster_href}, "dataset": {"href": dataset_href}}},
+                    "parameters": {"inputs": {"input_files": input_refs}},
                 },
                 **application,
             }],
             "extent": {"spatial": {"bbox": [bbox]}, "temporal": {"interval": [[dt, dt]]}},
-            "summaries": {"weaver:outputs": ["raster", "dataset"]},
+            "summaries": {"weaver:outputs": ["output_files"]},
             "assets": {
                 "results": {
                     "href": f"{coll_url}/assets/results.json",
@@ -259,61 +227,74 @@ class TestJobCollectionStac(WpsConfigBase):
                     "roles": ["metadata"],
                 },
             },
-            "links": [*collection_links, *ref_links],
+            "links": [
+                {**coll_ref, "rel": "self"},
+                {**coll_ref, "rel": "root"},
+                {"href": f"{coll_url}/items/index.json", "rel": "items", "type": ContentType.APP_GEOJSON,
+                 "title": "Job results items."},
+                *[
+                    {"href": f"{coll_url}/items/{item_id}.json", "rel": "item", "type": ContentType.APP_GEOJSON,
+                     "title": f"Result Item [{item_id}].", "id": item_id}
+                    for item_id in item_ids
+                ],
+                *ref_links,
+            ],
             **application,
         }
-        expected_item = {
-            "type": "Feature",
-            "stac_version": STAC_VERSION,
-            "stac_extensions": [STAC_EXT_PROCESSING, STAC_EXT_APPLICATION, STAC_EXT_VCS, STAC_EXT_FILE],
-            "id": item_id,
-            "collection": job_id,
-            "geometry": {
-                "type": "Polygon",
-                "coordinates": [[
-                    [bbox[0], bbox[1]], [bbox[2], bbox[1]], [bbox[2], bbox[3]], [bbox[0], bbox[3]], [bbox[0], bbox[1]],
-                ]],
-            },
-            "bbox": bbox,
-            "properties": {
-                "datetime": dt,
-                "created": dt,
-                "title": f"Result 1 of Job {job_id}",
-                "weaver:job": job_id,
-                "weaver:process": PROCESS_ID,
-                "weaver:outputs": ["raster", "dataset"],
-                "processing:lineage": f"Outputs [raster, dataset]. Result generated by {lineage}",
-                **processing,
-                **application,
-            },
-            "assets": {
-                "raster": {
-                    "href": f"{OUT_URL}/{job_id}/raster/wildfires.tif",
-                    "type": ContentType.IMAGE_TIFF,
-                    "title": "raster",
-                    "roles": ["data"],
-                    "processing:lineage": f"Outputs [raster]. Result generated by {lineage}",
-                    **processing,
-                    "file:size": 44035,
-                    "file:checksum": "12200b7d2b94ecce89879052be61929af906f0f07ad092139b65055fb05378a07dae",
-                    "file:byte_order": "little-endian",
-                    "file:local_path": "raster/wildfires.tif",
-                    "digestMultibase": "mEiALfSuU7M6Jh5BSvmGSmvkG8PB60JITm2UFX7BTeKB9rg",
+
+        def expected_item(index, file_path, geometry):
+            name = os.path.basename(file_path)
+            item_id = item_ids[index]
+            item_processing = {"processing:lineage": out_lineage, **processing}
+            item = {
+                "type": "Feature",
+                "stac_version": STAC_VERSION,
+                "stac_extensions": [STAC_EXT_PROCESSING, STAC_EXT_APPLICATION, STAC_EXT_VCS, STAC_EXT_FILE],
+                "id": item_id,
+                "collection": job_id,
+                "geometry": geometry,
+                "properties": {
+                    "datetime": dt,
+                    "created": dt,
+                    "title": f"Result {index + 1} of Job {job_id}",
+                    "weaver:job": job_id,
+                    "weaver:process": PROCESS_ID,
+                    "weaver:outputs": ["output_files"],
+                    **item_processing,
+                    **application,
                 },
-                "dataset": {
-                    "href": f"{OUT_URL}/{job_id}/dataset/test.nc",
-                    "type": ContentType.APP_NETCDF,
-                    "title": "dataset",
-                    "roles": ["data"],
-                    "processing:lineage": f"Outputs [dataset]. Result generated by {lineage}",
-                    **processing,
-                    "file:size": 40080,
-                    "file:checksum": "1220384827b642cbe7582be9a47e7ca1df8592da90ee1881381d75f28edabf82cdd3",
-                    "file:local_path": "dataset/test.nc",
-                    "digestMultibase": "mEiA4SCe2QsvnWCvppH58od+FktqQ7hiBOB118o7av4LN0w",
+                "assets": {
+                    "output_files": {
+                        "href": f"{OUT_URL}/{job_id}/output_files/{name}",
+                        "type": ContentType.IMAGE_TIFF,
+                        "title": "Images copied",
+                        "roles": ["data"],
+                        **item_processing,
+                        "file:size": os.path.getsize(file_path),
+                        "file:checksum": FILE_DIGESTS[name]["checksum"],
+                        "file:byte_order": "little-endian",
+                        "file:local_path": f"output_files/{name}",
+                        "digestMultibase": FILE_DIGESTS[name]["multibase"],
+                    },
                 },
-            },
-            "links": [*item_links, *ref_links],
+                "links": [
+                    {"href": f"{coll_url}/items/{item_id}.json", "rel": "self", "type": ContentType.APP_GEOJSON,
+                     "title": f"Result Item [{item_id}]."},
+                    *[{**coll_ref, "rel": rel} for rel in ["root", "parent", "collection"]],
+                    {"href": f"{job_url}/results/output_files", "rel": "alternate", "type": ContentType.APP_JSON,
+                     "title": "Job result of output [output_files]."},
+                    *ref_links,
+                ],
+            }
+            if geometry:
+                item["bbox"] = bbox
+            return item
+
+        footprint = {
+            "type": "Polygon",
+            "coordinates": [[
+                [bbox[0], bbox[1]], [bbox[2], bbox[1]], [bbox[2], bbox[3]], [bbox[0], bbox[3]], [bbox[0], bbox[1]],
+            ]],
         }
         assert collection == expected_collection
-        assert item == expected_item
+        assert items == [expected_item(0, dubai, None), expected_item(1, wildfires, footprint)]
