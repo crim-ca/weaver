@@ -414,7 +414,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         prov_url = f"{self.job_url}/prov"
         resp = self.app.get(prov_url, params=queries, headers=headers, expect_errors=True)
         assert resp.status_code == 406, f"Expected 406, got {resp.status_code}"
-        assert resp.content_type == ContentType.APP_JSON
+        assert resp.content_type == ContentType.APP_PROBLEM_JSON
         assert "type" in resp.json, "Error response must include 'type' field"
         assert resp.json["type"] == sd.OGC_API_PROC_PART5_EXC_PROV_UNSUPPORTED_FORMAT_URI
         assert "detail" in resp.json
@@ -431,7 +431,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         prov_url = f"{self.job_url}/prov"
         resp = self.app.get(prov_url, params=queries, headers=headers, expect_errors=True)
         assert resp.status_code == 406, f"Expected 406, got {resp.status_code}"
-        assert resp.content_type == ContentType.APP_JSON
+        assert resp.content_type == ContentType.APP_PROBLEM_JSON
         assert "type" in resp.json, "Error response must include 'type' field"
         assert resp.json["type"] == sd.OGC_API_PROC_PART5_EXC_PROV_UNSUPPORTED_FORMAT_URI
         assert "detail" in resp.json
@@ -447,7 +447,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         prov_url = f"{self.job_url}/prov"
         resp = self.app.get(prov_url, params=queries, headers=headers, expect_errors=True)
         assert resp.status_code == 406, f"Expected 406, got {resp.status_code}"
-        assert resp.content_type == ContentType.APP_JSON
+        assert resp.content_type == ContentType.APP_PROBLEM_JSON
         assert "type" in resp.json, "Error response must include 'type' field"
         assert resp.json["type"] == sd.OGC_API_PROC_PART5_EXC_PROV_UNSUPPORTED_FORMAT_URI
         assert "detail" in resp.json
@@ -461,7 +461,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         headers = {"Accept": f"{content_type}; profile={profile}"}
         resp = self.app.get(prov_url, headers=headers, expect_errors=True)
         assert resp.status_code == 406, f"Expected 406, got {resp.status_code}"
-        assert resp.content_type == ContentType.APP_JSON
+        assert resp.content_type == ContentType.APP_PROBLEM_JSON
         assert resp.json["type"] == sd.OGC_API_PROC_PART5_EXC_PROV_UNSUPPORTED_FORMAT_URI
         assert "detail" in resp.json
 
@@ -499,7 +499,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         prov_url = job.prov_url(self.settings)
         resp = self.app.get(prov_url, params=queries, headers=headers, expect_errors=True)
         assert resp.status_code == 404, f"Expected 404, got {resp.status_code}"
-        assert resp.content_type == ContentType.APP_JSON
+        assert resp.content_type == ContentType.APP_PROBLEM_JSON
         assert "type" in resp.json, "Error response must include 'type' field"
         assert resp.json["type"] == sd.OGC_API_PROC_PART5_EXC_PROV_MISSING_URI
         assert "detail" in resp.json
@@ -521,7 +521,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         prov_url = job.prov_url(self.settings)
         resp = self.app.get(prov_url, params=queries, headers=headers, expect_errors=True)
         assert resp.status_code == 404, f"Expected 404, got {resp.status_code}"
-        assert resp.content_type == ContentType.APP_JSON
+        assert resp.content_type == ContentType.APP_PROBLEM_JSON
         assert "type" in resp.json, "Error response must include 'type' field"
         assert resp.json["type"] == sd.OGC_API_PROC_PART5_EXC_PROV_MISSING_URI
         assert "detail" in resp.json
@@ -575,7 +575,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         resp = self.app.get(f"{prov_url}/info", headers=headers, expect_errors=True)
         assert resp.status_code == 406, f"Expected 406, got {resp.status_code}"
         assert len(list(filter(lambda header: header[0] == "Content-Type", resp.headerlist))) == 1
-        assert resp.content_type == ContentType.APP_JSON, (
+        assert resp.content_type == ContentType.APP_PROBLEM_JSON, (
             "error should be in JSON regardless of Accept header or the normal contents media-type"
         )
 
@@ -646,7 +646,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         prov_url = f"{self.job_url}/prov/run/{run_id}"
         resp = self.app.get(prov_url, headers={"Accept": ContentType.TEXT_PLAIN}, expect_errors=True)
         assert resp.status_code == 404
-        assert resp.content_type == ContentType.APP_JSON, (
+        assert resp.content_type == ContentType.APP_PROBLEM_JSON, (
             "Custom JSON error contents are expected to be returned. "
             "If plain text is returned (as requested by Accept header), "
             "this most probably means an error is raised and caught by "
@@ -667,7 +667,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         prov_url = job.prov_url(self.settings)
         resp = self.app.get(prov_url, headers=self.json_headers, expect_errors=True)
         assert resp.status_code == 410
-        assert resp.content_type == ContentType.APP_JSON
+        assert resp.content_type == ContentType.APP_PROBLEM_JSON
         assert resp.json["detail"] == "Job provenance could not be retrieved for the specified job."
 
     def test_job_prov_data_dynamic_missing(self):
@@ -683,7 +683,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         headers = {"Accept": ContentType.TEXT_PLAIN}
         resp = self.app.get(f"{prov_url}/info", headers=headers, expect_errors=True)
         assert resp.status_code == 410
-        assert resp.content_type == ContentType.APP_JSON
+        assert resp.content_type == ContentType.APP_PROBLEM_JSON
         assert resp.json["detail"] == "Job provenance could not be retrieved for the specified job."
 
 

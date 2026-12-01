@@ -48,12 +48,13 @@ Changes:
   Validate unsupported profiles at execution submission
   (relates to `#984 <https://github.com/crim-ca/weaver/issues/984>`_).
 - Add dynamic ``dataAccessAPIs`` reporting of process outputs in the process description.
-- Return HTTP 406 ``application/problem+json`` when an unsupported collection profile is requested with
-  ``Accept-Profile`` or ``response[profile]``.
+- Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
+  error responses with a JSON body matching the problem details structure.
 
 Fixes:
 ------
-- No change.
+- Fix logging format placeholders in the ``collection_processor`` builtin process to employ the ``%s`` style
+  expected by ``pylint`` (``logging-format-style=old``), removing the need for ``E1205`` suppressions.
 
 .. _changes_6.19.0:
 

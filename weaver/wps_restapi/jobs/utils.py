@@ -828,8 +828,7 @@ def validate_collection_profile(profile, instance):
             "detail": f"Collection profile [{profile}] is not supported. Only STAC collections are available.",
             "status": HTTPNotAcceptable.code,
             "instance": instance,
-        },
-        content_type=ContentType.APP_PROBLEM_JSON,
+        }
     )
 
 
@@ -854,8 +853,7 @@ def get_job_collection_response(
                 "detail": "The generation of job results as collection is disabled by the server configuration.",
                 "status": HTTPNotImplemented.code,
                 "instance": job.results_url(container),
-            },
-            content_type=ContentType.APP_PROBLEM_JSON,
+            }
         )
     validate_collection_profile(profile, job.results_url(container))
     api_url = collection_api_url(container)
@@ -867,8 +865,7 @@ def get_job_collection_response(
                 "detail": "Landing page response requires a STAC API configured for job results collections.",
                 "status": HTTPNotImplemented.code,
                 "instance": job.results_url(container),
-            },
-            content_type=ContentType.APP_PROBLEM_JSON,
+            }
         )
     try:
         path = save_job_collection(job, container, force=is_cache_disabled(request_headers))
@@ -880,8 +877,7 @@ def get_job_collection_response(
                 "detail": str(exc),
                 "status": HTTPUnprocessableEntity.code,
                 "instance": job.results_url(container),
-            },
-            content_type=ContentType.APP_PROBLEM_JSON,
+            }
         )
     if not path or not os.path.isfile(path):
         raise HTTPInternalServerError(
@@ -891,8 +887,7 @@ def get_job_collection_response(
                 "detail": "The job results collection could not be generated.",
                 "status": HTTPInternalServerError.code,
                 "instance": job.results_url(container),
-            },
-            content_type=ContentType.APP_PROBLEM_JSON,
+            }
         )
     headers = ResponseHeaders(response_headers or {})
     headers["Content-Type"] = ContentType.APP_JSON
