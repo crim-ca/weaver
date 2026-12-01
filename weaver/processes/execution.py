@@ -77,6 +77,7 @@ from weaver.utils import (
     get_registry,
     get_settings,
     now,
+    parse_bbox_values,
     parse_kvp,
     parse_number_with_unit,
     raise_on_xml_exception,
@@ -872,10 +873,8 @@ def parse_kvp_bbox_value(value_str):
     Parse a ``bbox`` value string into ``bbox`` object.
     """
     try:
-        coords = [float(c.strip()) for c in unquote(value_str).split(",")]
-    except Exception:
-        raise ValueError(f"Invalid bbox value: [{value_str}]. Expected 4 or 6 comma-separated numeric coordinates.")
-    if len(coords) not in [4, 6]:
+        coords = parse_bbox_values(unquote(value_str))
+    except ValueError:
         raise ValueError(f"Invalid bbox value: [{value_str}]. Expected 4 or 6 comma-separated numeric coordinates.")
     return {"bbox": coords}
 

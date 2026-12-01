@@ -47,7 +47,7 @@ from tests.utils import (
     mocked_file_server,
     setup_test_file_hierarchy
 )
-from weaver import xml_util
+from weaver import ogc_definitions as ogc_def, xml_util
 from weaver.formats import ContentEncoding, ContentType, repr_json
 from weaver.status import JOB_STATUS_CATEGORIES, STATUS_PYWPS_IDS, STATUS_PYWPS_MAP, Status, StatusCompliant, map_status
 from weaver.utils import (
@@ -69,6 +69,7 @@ from weaver.utils import (
     explode_headers,
     fetch_directory,
     fetch_file,
+    find_datetimes,
     get_any_value,
     get_base_url,
     get_path_kvp,
@@ -81,12 +82,16 @@ from weaver.utils import (
     get_secure_path,
     get_ssl_verify_option,
     get_url_without_query,
+    is_crs_wgs84,
     is_valid_url,
     localize_datetime,
     make_dirs,
     make_link_header,
+    merge_bbox,
     null,
+    parse_bbox_values,
     parse_content_id,
+    parse_datetime,
     parse_kvp,
     parse_link_header,
     parse_number_with_unit,
@@ -97,6 +102,8 @@ from weaver.utils import (
     resolve_s3_reference,
     retry_on_condition,
     str2bytes,
+    to_rfc3339,
+    validate_bbox_wgs84,
     validate_s3,
     xml_path_elements,
     xml_strip_ns
@@ -2805,3 +2812,106 @@ def test_parse_content_id_invalid(invalid_content_id):
     """Test that invalid Content-ID formats raise ValueError."""
     with pytest.raises(ValueError, match="Invalid Content-ID format"):
         parse_content_id(invalid_content_id)
+
+
+@pytest.mark.parametrize(
+    ["bbox", "sizes", "expected"],
+    [
+        ("1,2,3,4", (4, 6), [1.0, 2.0, 3.0, 4.0]),
+        ("1, 2 ,3 ,4 ", (4, 6), [1.0, 2.0, 3.0, 4.0]),
+        ([1, 2, 3, 4, 5, 6], (4, 6), [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+        ("1,2,3", (4, 6), ValueError),
+        ("1,2,3,4,5,6", (4,), ValueError),
+        ("1,a,3,4", (4, 6), ValueError),
+        ([1, True, 3, 4], (4, 6), ValueError),
+        (None, (4, 6), ValueError),
+        (1234, (4, 6), ValueError),
+    ],
+)
+def test_parse_bbox_values(bbox, sizes, expected):
+    """
+    Test parsing of bounding box coordinates from strings or sequences with the allowed number of values.
+    """
+    if expected is ValueError:
+        with pytest.raises(ValueError):
+            parse_bbox_values(bbox, sizes)
+    else:
+        assert parse_bbox_values(bbox, sizes) == expected
+
+
+@pytest.mark.parametrize(
+    ["bbox", "expected"],
+    [
+        ([1, 2, 3, 4], [1.0, 2.0, 3.0, 4.0]),
+        ((1, 2, 0, 3, 4, 9), [1.0, 2.0, 3.0, 4.0]),
+        ([-180, -90, 180, 90], [-180.0, -90.0, 180.0, 90.0]),
+        ([1, 2, 3], None),
+        ([1, 2, 3, "4"], None),
+        ([True, 2, 3, 4], None),
+        ([-181, 2, 3, 4], None),
+        ([1, 4, 3, 2], None),
+        ("1,2,3,4", None),
+    ],
+)
+def test_validate_bbox_wgs84(bbox, expected):
+    """
+    Test validation and reduction of bounding boxes in longitude/latitude.
+    """
+    assert validate_bbox_wgs84(bbox) == expected
+
+
+def test_merge_bbox():
+    """
+    Test that the largest bounding box is obtained from many, ignoring the missing ones.
+    """
+    assert merge_bbox([[0, 0, 1, 1], None, [-1, 0.5, 0.5, 3]]) == [-1, 0, 1, 3]
+    assert merge_bbox([None]) is None
+
+
+@pytest.mark.parametrize(
+    ["crs", "expected"],
+    [
+        *[(crs, True) for crs in ogc_def.OGC_DEF_CRS_ANY_EPSG4326],
+        (None, True),
+        ({"uri": ogc_def.OGC_DEF_CRS_CRS84_URI}, True),
+        ({"properties": {"name": ogc_def.OGC_DEF_CRS_EPSG4326_URN}}, True),
+        ("EPSG:3857", False),
+        ("https://example.com/CRS84", False),
+    ],
+)
+def test_is_crs_wgs84(crs, expected):
+    """
+    Test that the shared OGC geographic CRS definitions are recognized.
+    """
+    assert is_crs_wgs84(crs) is expected
+
+
+@pytest.mark.parametrize(
+    ["value", "expected"],
+    [
+        ("2024-01-02", "2024-01-02T00:00:00.000000Z"),
+        ("2024-01-02T03:04:05+02:00", "2024-01-02T01:04:05.000000Z"),
+        ("2024-01-02 03:04:05", "2024-01-02T03:04:05.000000Z"),
+        ("not a date", None),
+        ("2024-13-45", None),
+    ],
+)
+def test_parse_datetime(value, expected):
+    """
+    Test parsing of ISO dates assumed as UTC when not specified.
+    """
+    result = parse_datetime(value)
+    assert (result and to_rfc3339(result)) == (expected or None)
+
+
+def test_find_datetimes():
+    """
+    Test that nested date-times and interval bounds are found while open ends and other strings are ignored.
+    """
+    value = {"a": ["2024-01-02T00:00:00Z/..", "text"], "b": {"c": "2024-01-01/2024-01-03"}, "d": 1}
+    found = [to_rfc3339(dt) for dt in find_datetimes(value)]
+    assert found == [
+        "2024-01-02T00:00:00.000000Z",
+        "2024-01-01T00:00:00.000000Z",
+        "2024-01-03T00:00:00.000000Z",
+    ]

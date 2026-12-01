@@ -25,14 +25,11 @@ import re
 import shutil
 import tempfile
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlparse
 
-import rasterio
-from dateutil.parser import isoparse
 from pyramid.settings import asbool
-from rasterio.warp import transform_bounds
 
 from weaver import ogc_definitions as ogc_def
 from weaver.__meta__ import __title__, __version__
@@ -42,19 +39,25 @@ from weaver.formats import ContentType, clean_media_type_format, get_content_typ
 from weaver.processes.constants import CWL_REQUIREMENT_APP_DOCKER, JobInputsOutputsSchema
 from weaver.processes.convert import convert_input_values_schema, get_field
 from weaver.provenance import ProvenanceFormat, ProvenancePathType
+from weaver.transform.tiff import Tiff
 from weaver.utils import (
     compute_file_checksum,
+    find_datetimes,
     get_any_id,
     get_any_value,
+    get_bbox_geometry,
     get_path_kvp,
     get_settings,
+    get_value_bbox,
     get_weaver_url,
     load_file,
-    localize_datetime,
     make_dirs,
     make_link_json,
+    merge_bbox,
     now,
-    request_extra
+    parse_datetime,
+    request_extra,
+    to_rfc3339
 )
 from weaver.wps.utils import get_wps_output_dir, get_wps_output_url, map_wps_output_location
 from weaver.wps_restapi import swagger_definitions as sd
@@ -100,9 +103,6 @@ STAC_MAX_PARSE_SIZE = 10 * 1024 * 1024
 STAC_WORLD_BBOX = [-180.0, -90.0, 180.0, 90.0]
 
 PROV_REL = "https://www.w3.org/ns/prov"
-ISO_DATETIME_REGEX = re.compile(
-    r"^\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2})?)?$"
-)
 FILE_LOCAL_PATH_REGEX = re.compile(r"^[^\r\n\t\\:'\"/]+(/[^\r\n\t\\:'\"/]+)*/?$")
 
 
@@ -136,39 +136,6 @@ def get_collection_api_path(extra_path=None):
     if extra_path.startswith(prefix) and extra_path.endswith(".json"):
         return f"/{STAC_ITEMS_DIR}/{extra_path[len(prefix):-len('.json')]}"
     return f"/{extra_path}"
-
-
-def to_rfc3339(dt):
-    # type: (Any) -> Optional[str]
-    """
-    Converts a datetime into :rfc:`3339` UTC representation as required by :term:`STAC`.
-    """
-    if dt is None:
-        return None
-    if isinstance(dt, str):
-        return dt
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return localize_datetime(dt, "UTC").strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-
-def get_tiff_byte_order(file_path):
-    # type: (Path) -> Optional[str]
-    """
-    Detects the byte order from the header of a TIFF/GeoTIFF file.
-
-    :returns: ``little-endian``, ``big-endian`` or ``None`` if the file is not a TIFF.
-    """
-    try:
-        with open(file_path, mode="rb") as tif:
-            header = tif.read(4)
-    except OSError:
-        return None
-    if header in (b"II*\x00", b"II+\x00"):
-        return "little-endian"
-    if header in (b"MM\x00*", b"MM\x00+"):
-        return "big-endian"
-    return None
 
 
 def get_software_versions(docker_image=None):
@@ -216,110 +183,6 @@ def get_package_source_urls(package):
     return urls
 
 
-def is_wgs84(crs):
-    # type: (Any) -> bool
-    """
-    Indicates if the :term:`CRS` reference is absent (assumed default) or one of the known longitude/latitude systems.
-    """
-    if not crs:
-        return True
-    if isinstance(crs, dict):
-        crs = crs.get("uri") or crs.get("href") or (crs.get("properties") or {}).get("name")
-    if not isinstance(crs, str):
-        return False
-    crs = crs.strip()
-    return crs.upper() in [ref.upper() for ref in ogc_def.OGC_DEF_CRS_ANY_EPSG4326]
-
-
-def validate_bbox(bbox):
-    # type: (Any) -> Optional[List[float]]
-    """
-    Validates and reduces a bounding box to its 2D ``[minx, miny, maxx, maxy]`` longitude/latitude representation.
-    """
-    if not isinstance(bbox, (list, tuple)) or len(bbox) not in [4, 6]:
-        return None
-    if not all(isinstance(val, (int, float)) and not isinstance(val, bool) for val in bbox):
-        return None
-    if len(bbox) == 6:
-        bbox = [bbox[0], bbox[1], bbox[3], bbox[4]]
-    minx, miny, maxx, maxy = [float(val) for val in bbox]
-    if not (-180 <= minx <= 180 and -180 <= maxx <= 180 and -90 <= miny <= 90 and -90 <= maxy <= 90):
-        return None
-    if miny > maxy:
-        return None
-    return [minx, miny, maxx, maxy]
-
-
-def merge_bbox(boxes):
-    # type: (List[Optional[List[float]]]) -> Optional[List[float]]
-    """
-    Obtains the largest bounding box that contains all provided ones.
-    """
-    boxes = [box for box in boxes if box]
-    if not boxes:
-        return None
-    return [
-        min(box[0] for box in boxes),
-        min(box[1] for box in boxes),
-        max(box[2] for box in boxes),
-        max(box[3] for box in boxes),
-    ]
-
-
-def get_coordinates_bbox(coordinates):
-    # type: (Any) -> Optional[List[float]]
-    """
-    Obtains the bounding box of arbitrarily nested :term:`GeoJSON` coordinates.
-    """
-    points = []  # type: List[Tuple[float, float]]
-    stack = [coordinates]
-    while stack:
-        item = stack.pop()
-        if not isinstance(item, (list, tuple)) or not item:
-            continue
-        if all(isinstance(val, (int, float)) and not isinstance(val, bool) for val in item):
-            if len(item) >= 2:
-                points.append((float(item[0]), float(item[1])))
-            continue
-        stack.extend(item)
-    if not points:
-        return None
-    xs, ys = zip(*points)
-    return validate_bbox([min(xs), min(ys), max(xs), max(ys)])
-
-
-def get_value_bbox(value):
-    # type: (Any) -> Optional[List[float]]
-    """
-    Obtains the bounding box of an inline value, if it is a :term:`GeoJSON` or a bounding box definition.
-
-    Recognized contents are ``bbox`` members (including :term:`OGC` bounding box values with a ``crs``),
-    :term:`GeoJSON` geometries, features and collections. Others are ignored.
-    """
-    if isinstance(value, list):
-        return merge_bbox([get_value_bbox(item) for item in value])
-    if not isinstance(value, dict):
-        return None
-    if value.get("value") is not None and isinstance(value["value"], (dict, list)):
-        return get_value_bbox(value["value"])
-    if value.get("bbox") is not None:
-        if not is_wgs84(value.get("crs")):
-            return None
-        bbox = validate_bbox(value["bbox"])
-        if bbox:
-            return bbox
-    geo_type = value.get("type")
-    if geo_type == "FeatureCollection":
-        return merge_bbox([get_value_bbox(feat) for feat in value.get("features") or []])
-    if geo_type == "Feature":
-        return get_value_bbox(value.get("geometry"))
-    if geo_type == "GeometryCollection":
-        return merge_bbox([get_value_bbox(geom) for geom in value.get("geometries") or []])
-    if geo_type in ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"]:
-        return get_coordinates_bbox(value.get("coordinates"))
-    return None
-
-
 def load_json_file(file_path, media_type):
     # type: (Path, Optional[str]) -> Any
     """
@@ -337,23 +200,6 @@ def load_json_file(file_path, media_type):
         return None
 
 
-def get_raster_bbox(file_path):
-    # type: (Path) -> Optional[List[float]]
-    """
-    Obtains the bounding box of a georeferenced raster (e.g.: GeoTIFF) as longitude/latitude, if supported.
-    """
-    try:
-        with rasterio.open(file_path) as dataset:
-            if dataset.crs is None:
-                return None
-            bounds = dataset.bounds
-            if not is_wgs84(dataset.crs.to_string()):
-                bounds = transform_bounds(dataset.crs, ogc_def.OGC_DEF_CRS_EPSG4326_SHORT, *bounds)
-            return validate_bbox(list(bounds))
-    except Exception:  # noqa: W0703  # many format-specific errors, any failure simply means no spatial extent
-        return None
-
-
 def get_file_bbox(file_path, media_type=None):
     # type: (Path, Optional[str]) -> Optional[List[float]]
     """
@@ -365,64 +211,12 @@ def get_file_bbox(file_path, media_type=None):
     media_type = clean_media_type_format(media_type, strip_parameters=True)
     file_type = get_content_type(os.path.splitext(file_path)[-1].lower())
     if media_type in ContentType.ANY_TIFF or file_type in ContentType.ANY_TIFF:
-        return get_raster_bbox(file_path)
+        try:
+            with Tiff(file_path) as tiff:
+                return tiff.get_bbox()
+        except Exception:  # noqa: W0703  # many format-specific errors, any failure simply means no spatial extent
+            return None
     return None
-
-
-def parse_datetime(value):
-    # type: (str) -> Optional[datetime]
-    """
-    Parses an :term:`ISO` 8601 date or date-time (as UTC if not specified), or returns ``None`` if not matching.
-    """
-    value = value.strip()
-    if not ISO_DATETIME_REGEX.match(value):
-        return None
-    try:
-        dt = isoparse(value.replace(" ", "T", 1))
-    except ValueError:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return localize_datetime(dt, "UTC")
-
-
-def find_datetimes(value, _depth=0):
-    # type: (Any, int) -> List[datetime]
-    """
-    Finds all :term:`ISO` 8601 date-time values, including bounds of intervals (``start/end``), nested in a value.
-    """
-    if _depth > 8:
-        return []
-    found = []  # type: List[datetime]
-    if isinstance(value, str):
-        parts = value.split("/") if value.count("/") == 1 else [value]
-        for part in parts:
-            dt = parse_datetime(part) if part and part != ".." else None
-            if dt:
-                found.append(dt)
-    elif isinstance(value, dict):
-        for item in value.values():
-            found.extend(find_datetimes(item, _depth + 1))
-    elif isinstance(value, (list, tuple)):
-        for item in value:
-            found.extend(find_datetimes(item, _depth + 1))
-    return found
-
-
-def get_geojson_geometry(bbox):
-    # type: (Optional[List[float]]) -> Optional[JSON]
-    """
-    Generates the :term:`GeoJSON` ``Point`` or ``Polygon`` geometry that corresponds to a bounding box.
-    """
-    if not bbox:
-        return None
-    minx, miny, maxx, maxy = bbox
-    if minx == maxx and miny == maxy:
-        return {"type": "Point", "coordinates": [minx, miny]}
-    return {
-        "type": "Polygon",
-        "coordinates": [[[minx, miny], [maxx, miny], [maxx, maxy], [minx, maxy], [minx, miny]]],
-    }
 
 
 class JobCollection(object):
@@ -799,12 +593,17 @@ class JobCollection(object):
         ]
         if isinstance(self.package, dict):
             package_url = f"{self.process_url}/package"
-            links.extend([
-                make_link_json(package_url, "application", "Application Package (CWL) of the process.",
-                               ContentType.APP_JSON, **self.make_application_properties()),
-                make_link_json(package_url, "processing-software", "CWL application that produced the results.",
-                               ContentType.APP_JSON, **self.make_application_properties()),
-            ])
+            app_props = self.make_application_properties()
+            links.extend(
+                make_link_json(get_path_kvp(package_url, f=fmt), "application",
+                               f"Application Package (CWL) of the process in {fmt.upper()} representation.",
+                               media_type, **app_props)
+                for fmt, media_type in [("json", ContentType.APP_JSON), ("yaml", ContentType.APP_YAML)]
+            )
+            links.append(make_link_json(
+                package_url, "processing-software", "CWL application that produced the results.",
+                ContentType.APP_JSON, **app_props
+            ))
         if self.prov_enabled:
             links.extend(
                 make_link_json(get_path_kvp(f"{job_url}/prov", f=fmt), PROV_REL, "Job provenance.",
@@ -867,7 +666,7 @@ class JobCollection(object):
             stat = os.stat(local)
             asset["file:size"] = stat.st_size
             asset["file:checksum"] = compute_file_checksum(local)
-            byte_order = get_tiff_byte_order(local)
+            byte_order = Tiff.get_byte_order(local)
             if byte_order:
                 asset["file:byte_order"] = byte_order
             rel_path = os.path.relpath(local, self.out_dir)
@@ -1081,7 +880,7 @@ class JobCollection(object):
             "stac_extensions": extensions,
             "id": item_id,
             "collection": str(self.job.id),
-            "geometry": get_geojson_geometry(bbox),
+            "geometry": get_bbox_geometry(bbox),
             **({"bbox": bbox} if bbox else {}),
             "properties": props,
             "assets": assets,

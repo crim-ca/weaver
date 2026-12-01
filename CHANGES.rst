@@ -12,6 +12,8 @@ Changes
 
 Changes:
 --------
+- Add ``application`` links to the `CWL` package in `JSON` and `YAML` representations for `STAC` Collections and Items.
+  Reuse ``Tiff`` and common bounding box and datetime utilities of ``weaver.utils`` instead of custom `STAC` helpers.
 - Add static `STAC` Collections and Items for successful `Job` results under ``{jobID}-collection/``.
   The directory contains a STAC ``collection.json``, ``items/index.json`` (*GeoJSON FeatureCollection*)
   and one STAC Item per aligned result instance.

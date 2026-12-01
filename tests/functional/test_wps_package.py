@@ -28,7 +28,6 @@ import yaml
 from parameterized import parameterized
 
 from tests import resources
-from tests.functional import TEST_DATA_ROOT
 from tests.functional.utils import ResourcesUtil, WpsConfigBase
 from tests.utils import (
     MOCK_AWS_REGION,
@@ -2756,7 +2755,7 @@ class WpsPackageAppTest(WpsConfigBase, ResourcesUtil):
             tmp_host = "https://mocked-file-server.com"  # must match collection prefix hostnames
             tmp_svr = stack.enter_context(responses.RequestsMock(assert_all_requests_are_fired=False))
             test_file = "test.nc"
-            test_data = stack.enter_context(open(os.path.join(TEST_DATA_ROOT, test_file), mode="rb")).read()
+            test_data = stack.enter_context(open(os.path.join(resources.RESOURCES_PATH, test_file), mode="rb")).read()
 
             # coverage request expected with resolved query parameters matching submitted collection input parameters
             col_url = f"{tmp_host}/collections/climate-data"

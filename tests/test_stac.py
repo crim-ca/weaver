@@ -22,8 +22,6 @@ from weaver.collections.stac import (
     JobCollection,
     generate_job_collection,
     get_item_path,
-    get_tiff_byte_order,
-    is_wgs84,
     load_json_file
 )
 from weaver.collections.utils import collection_api_url, collection_enabled
@@ -248,26 +246,6 @@ class TestSTACCollection:
             assert not job.collection_exists(settings)
 
     @pytest.mark.stac
-    @pytest.mark.parametrize(
-        ["header", "expect"],
-        [
-            (b"II*\x00" + struct.pack("<I", 8), "little-endian"),
-            (b"MM\x00*" + struct.pack(">I", 8), "big-endian"),
-            (b"not a tiff", None),
-        ],
-    )
-    def test_get_tiff_byte_order(self, header, expect):
-        """
-        Tests detection of the byte order from TIFF headers for the STAC File extension.
-        """
-        with tempfile.NamedTemporaryFile(suffix=".tif", delete=False) as tmp:
-            tmp.write(header)
-        try:
-            assert get_tiff_byte_order(tmp.name) == expect
-        finally:
-            os.remove(tmp.name)
-
-    @pytest.mark.stac
     def test_compute_file_checksum(self):
         """
         Tests that the STAC file checksum is the hex multihash consistent with the multibase digest.
@@ -330,10 +308,16 @@ class TestSTACCollection:
             assert expression["expression"]["id"] == "test-process"
             assert expression["parameters"] == {"inputs": {"data": {"href": "https://example.com/input.txt"}}}
             links = {link["rel"]: link for link in coll["links"]}
-            assert links["application"]["href"].endswith("/processes/test-process/package")
-            assert links["application"]["type"] == ContentType.APP_JSON
-            assert links["application"]["application:languages"] == ["CWL"]
-            assert links["application"]["application:entrypoint"] == "echo"
+            process_url = links["processing-expression"]["href"]
+            package_url = f"{process_url}/package"
+            app_props = {"application:languages": ["CWL"], "application:entrypoint": "echo"}
+            app_links = [link for link in coll["links"] if link["rel"] == "application"]
+            assert app_links == [
+                {"rel": "application", "href": f"{package_url}?f=json", "type": ContentType.APP_JSON,
+                 "title": "Application Package (CWL) of the process in JSON representation.", **app_props},
+                {"rel": "application", "href": f"{package_url}?f=yaml", "type": ContentType.APP_YAML,
+                 "title": "Application Package (CWL) of the process in YAML representation.", **app_props},
+            ]
             assert links["processing-expression"]["href"].endswith("/processes/test-process")
             assert links["processing-expression"]["profile"] == sd.OGC_API_PROC_PROFILE_PROC_DESC_URI
             assert links["application-input"]["href"].endswith(f"/jobs/{job.id}/inputs")
@@ -341,7 +325,7 @@ class TestSTACCollection:
             assert links[sd.OGC_API_PROC_REL_JOB_LOG_URI]["href"].endswith(f"/jobs/{job.id}/logs")
             assert links["application-platform"]["href"] == settings["weaver.url"]
             assert links["application-platform"]["vcs:tag"] == __version__
-            assert links["processing-software"]["href"] == links["application"]["href"]
+            assert links["processing-software"]["href"] == package_url
             assert links["processing-software"]["application:languages"] == ["CWL"]
             assert "vcs:tag" not in links["processing-software"]
             expected_software = {"test-process": "1.2.3"}
@@ -561,25 +545,6 @@ class TestSTACCollection:
             json.dump({"value": 3}, file)
             file.flush()
             assert load_json_file(file.name, media_type) == {"value": 3}
-
-    @pytest.mark.collection
-    @pytest.mark.stac
-    @pytest.mark.parametrize(
-        ["crs", "expected"],
-        [
-            *[(crs, True) for crs in ogc_def.OGC_DEF_CRS_ANY_EPSG4326],
-            (None, True),
-            ({"uri": ogc_def.OGC_DEF_CRS_CRS84_URI}, True),
-            ({"properties": {"name": ogc_def.OGC_DEF_CRS_EPSG4326_URN}}, True),
-            ("EPSG:3857", False),
-            ("https://example.com/CRS84", False),
-        ],
-    )
-    def test_job_collection_wgs84_crs(self, crs, expected):
-        """
-        Tests that collection extents recognize the shared OGC geographic CRS definitions.
-        """
-        assert is_wgs84(crs) is expected
 
     @pytest.mark.collection
     @pytest.mark.stac

@@ -36,7 +36,7 @@ from botocore.config import Config as S3Config
 from botocore.exceptions import ClientError, HTTPClientError
 from bs4 import BeautifulSoup
 from celery.app import Celery
-from dateutil.parser import parse as parse_dt
+from dateutil.parser import isoparse, parse as parse_dt
 from multiformats import multibase, multihash
 from mypy_boto3_s3.literals import RegionName
 from packaging.version import Version as PackageVersion
@@ -66,6 +66,7 @@ from werkzeug.utils import secure_filename
 from werkzeug.wrappers import Request as WerkzeugRequest
 from yaml.scanner import ScannerError
 
+from weaver import ogc_definitions as ogc_def
 from weaver.base import Constants, ExtendedEnum
 from weaver.exceptions import WeaverException
 from weaver.formats import (
@@ -241,6 +242,9 @@ SUPPORTED_FILE_SCHEMES = frozenset([
     "vault"
 ])
 
+ISO_DATETIME_REGEX = re.compile(
+    r"^\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2})?)?$"
+)
 # note: word characters also match unicode in this case
 FILE_NAME_LOOSE_PATTERN = re.compile(
     r"^"
@@ -1369,6 +1373,207 @@ def localize_datetime(dt, tz_name=None):
     else:
         tz_aware_dt = tz_aware_dt.astimezone(timezone)
     return tz_aware_dt
+
+
+def to_rfc3339(dt):
+    # type: (Union[None, str, datetime]) -> Optional[str]
+    """
+    Converts a datetime into :rfc:`3339` UTC representation.
+
+    Naive datetimes are assumed to be UTC. Strings are returned as is.
+    """
+    if dt is None:
+        return None
+    if isinstance(dt, str):
+        return dt
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=pytz.UTC)
+    return localize_datetime(dt, "UTC").strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def parse_datetime(value):
+    # type: (str) -> Optional[datetime]
+    """
+    Parses an :term:`ISO` 8601 date or date-time (as UTC if not specified), or returns ``None`` if not matching.
+    """
+    value = value.strip()
+    if not ISO_DATETIME_REGEX.match(value):
+        return None
+    try:
+        dt = isoparse(value.replace(" ", "T", 1))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=pytz.UTC)
+    return localize_datetime(dt, "UTC")
+
+
+def find_datetimes(value, _depth=0):
+    # type: (Any, int) -> List[datetime]
+    """
+    Finds all :term:`ISO` 8601 date-time values, including bounds of intervals (``start/end``), nested in a value.
+    """
+    if _depth > 8:
+        return []
+    found = []  # type: List[datetime]
+    if isinstance(value, str):
+        parts = value.split("/") if value.count("/") == 1 else [value]
+        for part in parts:
+            dt = parse_datetime(part) if part and part != ".." else None
+            if dt:
+                found.append(dt)
+    elif isinstance(value, dict):
+        for item in value.values():
+            found.extend(find_datetimes(item, _depth + 1))
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            found.extend(find_datetimes(item, _depth + 1))
+    return found
+
+
+def parse_bbox_values(bbox, sizes=(4, 6)):
+    # type: (Union[str, Iterable[Any]], Iterable[int]) -> List[float]
+    """
+    Parses a bounding box defined by a comma-separated string or a sequence of numbers.
+
+    :param bbox: Bounding box coordinates.
+    :param sizes: Accepted number of coordinates.
+    :returns: Coordinates as floating point numbers.
+    :raises ValueError: If the bounding box cannot be parsed or does not contain the expected number of coordinates.
+    """
+    try:
+        if isinstance(bbox, str):
+            bbox = bbox.split(",")
+        elif any(isinstance(val, bool) for val in bbox):
+            raise ValueError
+        coords = [float(val) for val in bbox]
+    except (AttributeError, TypeError, ValueError):
+        raise ValueError(f"Could not parse bbox as a list of floats: {bbox}")
+    if len(coords) not in sizes:
+        raise ValueError(f"Could not parse bbox as a list of {' or '.join(map(str, sizes))} floats: {bbox}")
+    return coords
+
+
+def validate_bbox_wgs84(bbox):
+    # type: (Any) -> Optional[List[float]]
+    """
+    Validates and reduces a bounding box to its 2D ``[minx, miny, maxx, maxy]`` longitude/latitude representation.
+    """
+    if not isinstance(bbox, (list, tuple)) or not all(isinstance(val, (int, float)) for val in bbox):
+        return None
+    try:
+        coords = parse_bbox_values(bbox)
+    except ValueError:
+        return None
+    if len(coords) == 6:
+        coords = [coords[0], coords[1], coords[3], coords[4]]
+    minx, miny, maxx, maxy = coords
+    if not (-180 <= minx <= 180 and -180 <= maxx <= 180 and -90 <= miny <= 90 and -90 <= maxy <= 90):
+        return None
+    if miny > maxy:
+        return None
+    return [minx, miny, maxx, maxy]
+
+
+def merge_bbox(boxes):
+    # type: (List[Optional[List[float]]]) -> Optional[List[float]]
+    """
+    Obtains the largest bounding box that contains all provided ones.
+    """
+    boxes = [box for box in boxes if box]
+    if not boxes:
+        return None
+    return [
+        min(box[0] for box in boxes),
+        min(box[1] for box in boxes),
+        max(box[2] for box in boxes),
+        max(box[3] for box in boxes),
+    ]
+
+
+def is_crs_wgs84(crs):
+    # type: (Any) -> bool
+    """
+    Indicates if the :term:`CRS` reference is absent (assumed default) or one of the known longitude/latitude systems.
+    """
+    if not crs:
+        return True
+    if isinstance(crs, dict):
+        crs = crs.get("uri") or crs.get("href") or (crs.get("properties") or {}).get("name")
+    if not isinstance(crs, str):
+        return False
+    crs = crs.strip()
+    return crs.upper() in [ref.upper() for ref in ogc_def.OGC_DEF_CRS_ANY_EPSG4326]
+
+
+def get_coordinates_bbox(coordinates):
+    # type: (Any) -> Optional[List[float]]
+    """
+    Obtains the bounding box of arbitrarily nested :term:`GeoJSON` coordinates.
+    """
+    points = []  # type: List[Tuple[float, float]]
+    stack = [coordinates]
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (list, tuple)) or not item:
+            continue
+        if all(isinstance(val, (int, float)) and not isinstance(val, bool) for val in item):
+            if len(item) >= 2:
+                points.append((float(item[0]), float(item[1])))
+            continue
+        stack.extend(item)
+    if not points:
+        return None
+    xs, ys = zip(*points)
+    return validate_bbox_wgs84([min(xs), min(ys), max(xs), max(ys)])
+
+
+def get_value_bbox(value):
+    # type: (Any) -> Optional[List[float]]
+    """
+    Obtains the bounding box of an inline value, if it is a :term:`GeoJSON` or a bounding box definition.
+
+    Recognized contents are ``bbox`` members (including :term:`OGC` bounding box values with a ``crs``),
+    :term:`GeoJSON` geometries, features and collections. Others are ignored.
+    """
+    if isinstance(value, list):
+        return merge_bbox([get_value_bbox(item) for item in value])
+    if not isinstance(value, dict):
+        return None
+    if value.get("value") is not None and isinstance(value["value"], (dict, list)):
+        return get_value_bbox(value["value"])
+    if value.get("bbox") is not None:
+        if not is_crs_wgs84(value.get("crs")):
+            return None
+        bbox = validate_bbox_wgs84(value["bbox"])
+        if bbox:
+            return bbox
+    geo_type = value.get("type")
+    if geo_type == "FeatureCollection":
+        return merge_bbox([get_value_bbox(feat) for feat in value.get("features") or []])
+    if geo_type == "Feature":
+        return get_value_bbox(value.get("geometry"))
+    if geo_type == "GeometryCollection":
+        return merge_bbox([get_value_bbox(geom) for geom in value.get("geometries") or []])
+    if geo_type in ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"]:
+        return get_coordinates_bbox(value.get("coordinates"))
+    return None
+
+
+def get_bbox_geometry(bbox):
+    # type: (Optional[List[float]]) -> Optional[JSON]
+    """
+    Generates the :term:`GeoJSON` ``Point`` or ``Polygon`` geometry that corresponds to a bounding box.
+    """
+    if not bbox:
+        return None
+    minx, miny, maxx, maxy = bbox
+    if minx == maxx and miny == maxy:
+        return {"type": "Point", "coordinates": [minx, miny]}
+    return {
+        "type": "Polygon",
+        "coordinates": [[[minx, miny], [maxx, miny], [maxx, maxy], [minx, maxy], [minx, miny]]],
+    }
 
 
 def get_file_header_datetime(dt):
