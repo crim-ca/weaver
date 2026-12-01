@@ -112,9 +112,9 @@ class ExecuteReturnPreference(Constants):
 
 
 class ExecuteResponse(Constants):
-    RAW = "raw"             # type: ExecuteResponseRawType
-    DOCUMENT = "document"   # type: ExecuteResponseDocumentType
-    COLLECTION = "collection"  # type: ExecuteResponseCollectionType
+    RAW = "raw"                   # type: ExecuteResponseRawType
+    DOCUMENT = "document"         # type: ExecuteResponseDocumentType
+    COLLECTION = "collection"     # type: ExecuteResponseCollectionType
     LANDING_PAGE = "landingPage"  # type: ExecuteResponseLandingPageType
 
 

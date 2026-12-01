@@ -1701,8 +1701,10 @@ class DataAccessAPIs(ExtendedSequenceSchema):
 class OutputDataAccessAPIs(ExtendedMappingSchema):
     dataAccessAPIs = DataAccessAPIs(
         missing=drop,
-        description="Data access APIs available for the output when collection responses are enabled. "
-                    "Empty if the output cannot be represented as a collection (e.g.: literal or bounding box).",
+        description=(
+            "Data access APIs available for the output when collection responses are enabled. "
+            "Empty if the output cannot be represented as a collection (e.g.: literal or bounding box)."
+        ),
     )
 
 
