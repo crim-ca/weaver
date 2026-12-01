@@ -88,9 +88,9 @@ def process_collection(collection_input, input_definition, output_dir, logger=LO
     :return: Resolved data references.
     """
     input_id = get_any_id(input_definition)
-    logger.log(  # pylint: disable=E1205 # false positive
+    logger.log(
         logging.INFO,
-        "Process [{}] for input=[{}] got arguments:\ncollection_input={}\noutput_dir=[{}]",
+        "Process [%s] for input=[%s] got arguments:\ncollection_input=%s\noutput_dir=[%s]",
         PACKAGE_NAME,
         input_id,
         Lazify(lambda: repr_json(collection_input, indent=2)),
@@ -135,9 +135,9 @@ def process_collection(collection_input, input_definition, output_dir, logger=LO
             col_args[arg.replace("-", "_")] = col_args.pop(arg)
     col_args = parse_collection_parameters(col_args)
 
-    logger.log(  # pylint: disable=E1205 # false positive
+    logger.log(
         logging.INFO,
-        "Attempting resolution of collection [{}] as format [{}]",
+        "Attempting resolution of collection [%s] as format [%s]",
         col_href,
         col_fmt,
     )
@@ -270,10 +270,10 @@ def process_collection(collection_input, input_definition, output_dir, logger=LO
     if not resolved_files:
         raise ValueError(f"Could not extract any data or reference from input collection [{col_href}].")
 
-    logger.log(logging.INFO, "Resolved collection [{}] returned {} reference(s).", col_href, len(resolved_files))
-    logger.log(  # pylint: disable=E1205 # false positive
+    logger.log(logging.INFO, "Resolved collection [%s] returned %s reference(s).", col_href, len(resolved_files))
+    logger.log(
         logging.DEBUG,
-        "Resolved collection [{}] files:\n{}",
+        "Resolved collection [%s] files:\n%s",
         col_href,
         Lazify(lambda: repr_json(resolved_files, indent=2)),
     )
