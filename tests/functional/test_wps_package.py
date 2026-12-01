@@ -5345,7 +5345,9 @@ class WpsPackageAppTestResultResponses(WpsConfigBase, ResourcesUtil):
             resp = mocked_sub_requests(self.app, "post_json", path, timeout=5,
                                        data=exec_content, headers=exec_headers, only_local=True)
             assert resp.status_code == 406, f"Expected error. Instead got: [{resp.status_code}]\nReason:\n{resp.text}"
-            assert resp.content_type == ContentType.APP_PROBLEM_JSON, "Expect JSON instead of Multipart because of error."
+            assert resp.content_type == ContentType.APP_PROBLEM_JSON, (
+                "Expect JSON instead of Multipart because of error."
+            )
             assert "Accept header" in resp.json["detail"]
             assert resp.json["value"] == ContentType.MULTIPART_MIXED
             assert resp.json["cause"] == {
