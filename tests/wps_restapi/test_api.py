@@ -233,6 +233,19 @@ class GenericApiRoutesTestCase(WpsConfigBase):
         assert "json" in resp.content_type
         assert "openapi" in resp.json
 
+    def test_openapi_query_parameters_described(self):
+        """
+        Tests that all query parameters resolved in the generated OpenAPI provide a description.
+        """
+        resp = self.app.get(sd.openapi_json_service.path, headers=self.json_headers)
+        params = resp.json["components"]["parameters"]
+        missing = [
+            name for name, param in params.items()
+            if param.get("in") == "query" and not param.get("description")
+            and not param.get("schema", {}).get("description")
+        ]
+        assert not missing
+
     def test_openapi_includes_schema(self):
         resp = self.app.get(sd.openapi_json_service.path, headers=self.json_headers)
         assert resp.status_code == 200

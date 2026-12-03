@@ -58,6 +58,8 @@ Changes:
   into a space. This allows ``+`` operators and ``+`` signs of ``q``, ``query``, ``sortby`` and ``datetime`` parameters
   to be provided directly. A space must now be encoded as ``%20`` by direct `HTTP` clients.
   The `CLI` and ``WeaverClient`` encode query parameters accordingly.
+- Add missing and clarify `OpenAPI` descriptions of listing query parameters such as ``page``, ``limit``, ``ignore``
+  and ``access``.
 
 Fixes:
 ------

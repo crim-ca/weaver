@@ -4602,9 +4602,15 @@ class ProcessCollection(ExtendedMappingSchema):
 
 class ProcessPagingQuery(ExtendedMappingSchema):
     # if page is omitted but limit provided, use reasonable zero by default
-    page = ExtendedSchemaNode(Integer(allow_string=True), missing=0, default=0, validator=Range(min=0))
-    limit = ExtendedSchemaNode(Integer(allow_string=True), missing=None, default=None, validator=Range(min=1),
-                               schema=f"{OGC_API_PROC_PART1_PARAMETERS}/limit.yaml")
+    page = ExtendedSchemaNode(
+        Integer(allow_string=True), missing=0, default=0, validator=Range(min=0),
+        description="Zero-based index of the page of results to return. Items per page are defined by 'limit'."
+    )
+    limit = ExtendedSchemaNode(
+        Integer(allow_string=True), missing=None, default=None, validator=Range(min=1),
+        schema=f"{OGC_API_PROC_PART1_PARAMETERS}/limit.yaml",
+        description="Maximum number of items per page. All items are returned when omitted."
+    )
 
 
 class ProcessVisibility(ExtendedMappingSchema):
@@ -8110,9 +8116,15 @@ class PatchProviderJobEndpoint(PatchProcessJobEndpoint):
 
 
 class PagingQueries(ExtendedMappingSchema):
-    page = ExtendedSchemaNode(Integer(allow_string=True), missing=0, default=0, validator=Range(min=0))
-    limit = ExtendedSchemaNode(Integer(allow_string=True), missing=10, default=10, validator=Range(min=1, max=1000),
-                               schema=f"{OGC_API_PROC_PART1_PARAMETERS}/limit.yaml")
+    page = ExtendedSchemaNode(
+        Integer(allow_string=True), missing=0, default=0, validator=Range(min=0),
+        description="Zero-based index of the page of results to return. Items per page are defined by 'limit'."
+    )
+    limit = ExtendedSchemaNode(
+        Integer(allow_string=True), missing=10, default=10, validator=Range(min=1, max=1000),
+        schema=f"{OGC_API_PROC_PART1_PARAMETERS}/limit.yaml",
+        description="Maximum number of items per page."
+    )
 
 
 class GetJobsQueries(PagingQueries, FilterSchema):
@@ -8153,10 +8165,16 @@ class GetJobsQueries(PagingQueries, FilterSchema):
         description=(
             "Comma-separated sorting fields, with '+' for ascending or '-' for descending. "
             "Fields without prefix use their default direction. "
-            f"URL-encode '+' as '%2B'. Defaults to '{Sort.CREATED}'."
+            f"Defaults to '{Sort.CREATED}'."
         ),
     )
-    access = JobAccess(missing=drop, default=None)
+    access = JobAccess(
+        missing=drop, default=None,
+        description=(
+            "Filter jobs by their visibility. Only public jobs are listed for anonymous requests. "
+            "Authenticated users are limited to their own jobs, while administrators can list those of all users."
+        )
+    )
     tags = JobTagsCommaSeparated()
 
 
@@ -8246,7 +8264,7 @@ class ProcessQuoteEndpoint(LocalProcessPath, QuotePath):
 
 class GetQuotesQueries(PagingQueries):
     process = AnyIdentifier(missing=None)
-    sort = QuoteSortEnum(missing=drop)
+    sort = QuoteSortEnum(missing=drop, description="Field by which to sort the listed quotations.")
 
 
 class QuotesEndpoint(ExtendedMappingSchema):
@@ -8298,9 +8316,10 @@ class ProvidersQuerySchema(ExtendedMappingSchema):
     )
     ignore = ExtendedSchemaNode(
         QueryBoolean(), example=True, default=True, missing=drop,
-        description="When listing providers with check of reachable remote service definitions, unresponsive response "
-                    "or unprocessable contents will be silently ignored and dropped from full listing in the response. "
-                    "Disabling this option will raise an error immediately instead of ignoring invalid services."
+        description="Applicable only when 'check' is enabled. "
+                    "When enabled, providers that are unreachable or return an unprocessable response are silently "
+                    "dropped from the listing. When disabled, the first failing provider causes the request to "
+                    "fail with an error instead. Always enabled when requesting the HTML representation."
     )
 
 
@@ -8759,7 +8778,7 @@ class ProcessSearchQuery(FilterSchema):
         description=(
             "Comma-separated sorting fields, with '+' for ascending or '-' for descending. "
             "Fields without prefix use their default direction. "
-            f"URL-encode '+' as '%2B'. Defaults to '{Sort.ID}'."
+            f"Defaults to '{Sort.ID}'."
         ),
     )
     datetime = DateTimeInterval(
@@ -8805,7 +8824,7 @@ class ProcessSearchQuery(FilterSchema):
         "At the beginning or after whitespace or a comma, '+' requires a term and '-' excludes a term. "
         "Other signs are literal, so 'data-' matches 'data-analysis'. Use '+-data' for a leading literal minus. "
         "Ordinary spaces join an ordered phrase and match one or more whitespace characters. "
-        "Double quotes preserve literal punctuation. URL-encode '+' as '%2B'. "
+        "Double quotes preserve literal punctuation. A space must be encoded as '%20'. "
         "Applicable only to locally registered processes."
     ))
     version = ProcessVersionExpression(missing=drop, example="1.2.3", description=(
@@ -8840,9 +8859,10 @@ class GetProcessesQuery(
     )
     ignore = ExtendedSchemaNode(
         QueryBoolean(), example=True, default=True, missing=drop,
-        description="Only when listing provider processes, any unreachable remote service definitions "
-                    "or unprocessable contents will be silently ignored and dropped from full listing in the response. "
-                    "Disabling this option will raise an error immediately instead of ignoring invalid providers."
+        description="Applicable only when listing provider processes with 'providers=true'. "
+                    "When enabled, providers that are unreachable or return an unprocessable response are silently "
+                    "dropped from the listing. When disabled, the first failing provider causes the request to "
+                    "fail with an error instead. Always enabled when requesting the HTML representation."
     )
 
 
