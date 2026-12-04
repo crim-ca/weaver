@@ -1,6 +1,8 @@
 import os
+import struct
 
 import numpy as np
+import pytest
 from PIL import Image
 
 from weaver.transform.tiff import Tiff, normalize_band
@@ -127,3 +129,32 @@ def test_multipage_detection():
     images = tiff_multi.get_images()
     assert isinstance(images, list), "get_images should return a list"
     assert len(images) > 0, "get_images should return at least one image"
+
+
+@pytest.mark.parametrize(
+    ["header", "expect"],
+    [
+        (b"II*\x00" + struct.pack("<I", 8), "little-endian"),
+        (b"MM\x00*" + struct.pack(">I", 8), "big-endian"),
+        (b"not a tiff", None),
+    ],
+)
+def test_tiff_byte_order(tmp_path, header, expect):
+    """
+    Test detection of the byte order from TIFF headers.
+    """
+    path = tmp_path / "test.tif"
+    path.write_bytes(header)
+    assert Tiff.get_byte_order(str(path)) == expect
+    assert Tiff.get_byte_order(str(tmp_path / "missing.tif")) is None
+
+
+def test_tiff_bbox():
+    """
+    Test retrieval of the longitude/latitude bounding box of a GeoTIFF.
+    """
+    with Tiff(WILDFIRES_TIF_PATH) as tiff:
+        expected = [-121.54833984375, 39.85839843749999, -120.9287109375, 40.31103515624999]
+        assert tiff.get_bbox() == pytest.approx(expected)
+    with Tiff(DUBAI_TIF_PATH) as tiff:
+        assert tiff.get_bbox() is None, "Raster without CRS must not provide a bounding box."

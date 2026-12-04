@@ -1,9 +1,13 @@
-from typing import List, Optional
+from typing import Any, List, Optional
 
 import multipagetiff as mtif
 import numpy as np
 import rasterio
 from PIL import Image, UnidentifiedImageError
+from rasterio.warp import transform_bounds
+
+from weaver import ogc_definitions as ogc_def
+from weaver.utils import is_crs_wgs84, validate_bbox_wgs84
 
 
 def normalize_band(image_band: np.ndarray) -> np.ndarray:
@@ -75,6 +79,44 @@ class Tiff:
             self.coordinates = (self.dataset.transform * (0, 0), self.dataset.transform * (self.width, self.height))
 
             self.crs = self.dataset.crs
+
+    def __enter__(self) -> "Tiff":
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.dataset.close()
+
+    @staticmethod
+    def get_byte_order(file_path: str) -> Optional[str]:
+        """
+        Detect the byte order from the header of a TIFF/GeoTIFF file.
+
+        :param file_path: The file path to the TIFF image.
+        :return: ``little-endian``, ``big-endian`` or ``None`` if the file is not a TIFF.
+        """
+        try:
+            with open(file_path, mode="rb") as tif:
+                header = tif.read(4)
+        except OSError:
+            return None
+        if header in (b"II*\x00", b"II+\x00"):
+            return "little-endian"
+        if header in (b"MM\x00*", b"MM\x00+"):
+            return "big-endian"
+        return None
+
+    def get_bbox(self) -> Optional[List[float]]:
+        """
+        Retrieve the bounding box of a GeoTIFF as ``[minx, miny, maxx, maxy]`` longitude/latitude.
+
+        :return: The bounding box, converted from its original CRS if needed, or ``None`` if not georeferenced.
+        """
+        if self.dataset.crs is None:
+            return None
+        bounds = self.dataset.bounds
+        if not is_crs_wgs84(self.dataset.crs.to_string()):
+            bounds = transform_bounds(self.dataset.crs, ogc_def.OGC_DEF_CRS_EPSG4326_SHORT, *bounds)
+        return validate_bbox_wgs84(list(bounds))
 
     @property
     def range(self) -> range:

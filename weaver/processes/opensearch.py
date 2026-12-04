@@ -15,7 +15,7 @@ from weaver.processes.constants import WPS_LITERAL, OpenSearchField
 from weaver.processes.convert import normalize_ordered_io
 from weaver.processes.sources import fetch_data_sources
 from weaver.processes.utils import get_process_information
-from weaver.utils import get_any_id, request_extra
+from weaver.utils import get_any_id, parse_bbox_values, request_extra
 
 if TYPE_CHECKING:
     from typing import Deque, Dict, Iterable, Iterator, List, Optional, Tuple
@@ -63,11 +63,7 @@ def validate_bbox(bbox):
     """
     Validate bounding box formatted as ``x1, y1, x2, y2`` string composed of floating point numbers.
     """
-    try:
-        if not len(list(map(float, bbox.split(",")))) == 4:
-            raise ValueError
-    except (AttributeError, TypeError, ValueError):
-        raise ValueError(f"Could not parse bbox as a list of 4 floats: {bbox}")
+    parse_bbox_values(bbox, sizes=[4])
 
 
 def query_eo_images_from_wps_inputs(wps_inputs,             # type: Dict[str, Deque]
