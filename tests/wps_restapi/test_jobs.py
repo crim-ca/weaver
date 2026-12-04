@@ -1433,6 +1433,37 @@ class WpsRestApiJobsTest(JobUtils):
         assert len(profile) == 1, "Expected exactly one profile link in the response headers."
         assert sd.OGC_API_PROC_PROFILE_JOB_DESC_URI in profile[0]
 
+    @pytest.mark.oap_part5
+    def test_get_job_status_provenance_link_header(self):
+        """
+        Ensure successful job status announces the provenance endpoint via the ``Link`` header,
+        while non-successful jobs do not since provenance data is not yet available (ref: #1082).
+        """
+        job = self.job_info[0]
+        job_url = job.job_url(self.settings)
+
+        resp = self.app.get(f"/jobs/{job.id}", headers=self.json_headers)
+        assert resp.status_code == 200
+        prov_links = [
+            link for link in explode_headers(resp.headers).getall("Link")
+            if f"rel=\"{sd.W3C_PROV_REL_HAS_PROVENANCE_URI}\"" in link
+        ]
+        assert len(prov_links) == 1, "Expected provenance announcement Link header for successful job."
+        assert f"anchor=\"{job_url}\"" in prov_links[0], "Provenance Link must apply to the job resource."
+        # the same announcement must also be present in the response body links
+        body_prov = [link for link in resp.json["links"] if link["rel"] == sd.W3C_PROV_REL_HAS_PROVENANCE_URI]
+        assert len(body_prov) == 1
+        assert body_prov[0]["href"] == f"{job_url}/prov"
+        assert body_prov[0]["anchor"] == job_url
+
+        resp = self.app.get(f"/jobs/{self.job_info[1].id}", headers=self.json_headers)
+        assert resp.status_code == 200
+        prov_links = [
+            link for link in explode_headers(resp.headers).getall("Link")
+            if f"rel=\"{sd.W3C_PROV_REL_HAS_PROVENANCE_URI}\"" in link
+        ]
+        assert not prov_links, "Non-successful job must not announce the provenance endpoint."
+
     @pytest.mark.oap_part1
     def test_get_job_invalid_uuid(self):
         """
