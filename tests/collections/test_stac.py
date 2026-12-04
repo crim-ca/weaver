@@ -1,6 +1,5 @@
 import json
 import os
-import struct
 import tempfile
 import uuid
 from copy import deepcopy
@@ -10,7 +9,6 @@ import mock
 import pystac
 import pytest
 
-from weaver import ogc_definitions as ogc_def
 from weaver.__meta__ import __version__
 from weaver.collections.stac import (
     STAC_COLLECTION_FILE,

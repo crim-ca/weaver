@@ -20,7 +20,6 @@ from pyramid.httpexceptions import (
     HTTPBadRequest,
     HTTPCreated,
     HTTPNotAcceptable,
-    HTTPNotImplemented,
     HTTPUnprocessableEntity,
     HTTPUnsupportedMediaType
 )

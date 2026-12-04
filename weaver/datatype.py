@@ -44,8 +44,7 @@ from weaver.collections.stac import (
     STAC_API_MARKER,
     STAC_COLLECTION_FILE,
     STAC_COLLECTION_SUFFIX,
-    get_collection_api_path,
-    get_item_path
+    get_collection_api_path
 )
 from weaver.collections.utils import collection_api_url, collection_enabled
 from weaver.exceptions import ProcessInstanceError, ServiceParsingError
@@ -83,7 +82,6 @@ from weaver.utils import (
     apply_number_with_unit,
     extend_instance,
     fully_qualified_name,
-    get_any_id,
     get_job_log_msg,
     get_log_date_fmt,
     get_log_fmt,

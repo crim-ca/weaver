@@ -23,7 +23,6 @@ from weaver.processes.constants import WPS_BOUNDINGBOX_DATA, WPS_COMPLEX_DATA, W
 from weaver.processes.execution import (
     parse_kvp_inputs_outputs,
     parse_wps_inputs,
-    submit_job,
     submit_job_from_kvp,
     validate_job_accept_profile
 )

@@ -659,7 +659,6 @@ class JobCollection(object):
             out_def = self.output_definition(output_id)
             if out_def.get("description"):
                 asset["description"] = out_def["description"]
-        if output_id:
             asset.update(self.make_processing_properties(output_id))
         local = self.result_local_path(href)
         if local and os.path.isfile(local):
@@ -701,20 +700,14 @@ class JobCollection(object):
                 continue
             if isinstance(item, dict) and "href" not in item and self.is_geospatial_result(output_id, [item]):
                 path = f"assets/items/{self.job.id}-{item_index}/{quote(str(output_id), safe='')}.json"
-                self.asset_documents[path] = item
                 out_def = self.output_definition(output_id)
-                asset = {
-                    "href": self.collection_asset_url(path),
-                    "type": self.output_media_type(output_id, item) or ContentType.APP_GEOJSON,
-                    "title": out_def.get("title") or output_id,
-                    "roles": ["data"],
-                }  # type: JSON
                 fmt = self.output_format(output_id, item)
                 profile = fmt.get("profile") if isinstance(fmt, dict) else None
-                if profile:
-                    asset["profile"] = profile
-                asset.update(self.make_processing_properties(output_id))
-                assets[quote(str(output_id), safe="")] = asset
+                assets[quote(str(output_id), safe="")] = self.make_document_asset(
+                    path, item, out_def.get("title") or output_id,
+                    self.output_media_type(output_id, item) or ContentType.APP_GEOJSON,
+                    profile=profile, output_id=output_id
+                )
                 continue
             if not isinstance(item, dict) or "href" not in item:
                 data = get_any_value(item) if isinstance(item, dict) else item
@@ -727,6 +720,24 @@ class JobCollection(object):
             assets[key] = self.make_reference_asset(item, out_def.get("title") or output_id, output_id)
         return assets, values
 
+    def make_document_asset(self, path, content, title, media_type, profile=None, output_id=None):
+        # type: (str, Any, str, str, Optional[str], Optional[str]) -> JSON
+        """
+        Generates an :term:`Asset` referencing a JSON document stored in the :term:`Collection` directory.
+        """
+        self.asset_documents[path] = content
+        asset = {
+            "href": self.collection_asset_url(path),
+            "type": media_type,
+            "title": title,
+            "roles": ["data"],
+        }  # type: JSON
+        if profile:
+            asset["profile"] = profile
+        if output_id:
+            asset.update(self.make_processing_properties(output_id))
+        return asset
+
     def make_collection_assets(self):
         # type: () -> Dict[str, JSON]
         """
@@ -737,14 +748,10 @@ class JobCollection(object):
         assets = {}  # type: Dict[str, JSON]
         if self.results:
             path = "assets/results.json"
-            self.asset_documents[path] = self.results
-            assets["results"] = {
-                "href": self.collection_asset_url(path),
-                "type": ContentType.APP_JSON,
-                "profile": sd.OGC_API_PROC_PROFILE_RESULTS_URI,
-                "title": "Complete job results document",
-                "roles": ["data"],
-            }
+            assets["results"] = self.make_document_asset(
+                path, self.results, "Complete job results document", ContentType.APP_JSON,
+                profile=sd.OGC_API_PROC_PROFILE_RESULTS_URI
+            )
         prov_asset = self.make_provenance_asset()
         if prov_asset:
             assets["provenance"] = prov_asset
@@ -762,22 +769,16 @@ class JobCollection(object):
                     value = get_any_value(item) if isinstance(item, dict) else item
                     if value is None and isinstance(item, dict):
                         value = item
-                    self.asset_documents[path] = value
                     is_geo_value = self.is_geospatial_result(output_id, [item])
                     media_type = self.output_media_type(output_id, item) if is_geo_value else ContentType.APP_JSON
                     if is_geo_value and not media_type:
                         media_type = ContentType.APP_GEOJSON
-                    assets[key] = {
-                        "href": self.collection_asset_url(path),
-                        "type": media_type,
-                        "title": f"{out_def.get('title') or output_id} [{index}]",
-                        "roles": ["data"],
-                    }
                     fmt = self.output_format(output_id, item)
                     profile = fmt.get("profile") if isinstance(fmt, dict) else None
-                    if profile:
-                        assets[key]["profile"] = profile
-                    assets[key].update(self.make_processing_properties(output_id))
+                    assets[key] = self.make_document_asset(
+                        path, value, f"{out_def.get('title') or output_id} [{index}]",
+                        media_type, profile=profile, output_id=output_id
+                    )
         self.collection_assets = assets
         return assets
 

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.functional.utils import WpsConfigBase
-from tests.resources import RESOURCES_PATH, TRANSFORM_PATH
+from tests.resources import TRANSFORM_PATH
 from tests.utils import mocked_execute_celery, mocked_sub_requests, mocked_wps_output
 from weaver.__meta__ import __version__
 from weaver.collections.stac import STAC_EXT_APPLICATION, STAC_EXT_FILE, STAC_EXT_PROCESSING, STAC_EXT_VCS, STAC_VERSION
