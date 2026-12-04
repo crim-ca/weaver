@@ -1706,6 +1706,9 @@ class Job(Base, LoggerHandler):
                      "title": "Job results of successful process execution (direct output values mapping)."},
                     {"href": f"{job_url}/statistics", "rel": "statistics",  # unofficial
                      "title": "Job statistics collected following process execution."},
+                    {"href": f"{job_url}/prov", "rel": sd.W3C_PROV_REL_HAS_PROVENANCE_URI,
+                     "anchor": job_url,  # :rfc:`8288`, applies provenance to the job itself
+                     "title": "Job provenance details endpoint for the corresponding job."},
                     {"href": f"{job_url}/prov", "rel": "provenance",  # unofficial
                      "title": "Job provenance collected following process execution."},
                 ])

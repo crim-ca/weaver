@@ -14,6 +14,10 @@ Changes:
 --------
 - Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
   error responses with a JSON body matching the problem details structure.
+- Announce the job provenance endpoint (``/jobs/{jobId}/prov``) on successful job status responses using the
+  ``Link`` header (``rel="http://www.w3.org/ns/prov#has_provenance"``), in addition to the corresponding
+  body links, allowing service discovery of job PROV without OGC API knowledge
+  (resolves `#1082 <https://github.com/crim-ca/weaver/issues/1082>`_).
 
 Fixes:
 ------

@@ -1646,6 +1646,7 @@ def make_link_header(
     type=None,      # type: Optional[str]  # noqa
     title=None,     # type: Optional[str]
     charset=None,   # type: Optional[str]
+    anchor=None,    # type: Optional[str]  # :rfc:`8288`
     **kwargs,       # type: Optional[str]
 ):                  # type: (...) -> str
     """
@@ -1665,11 +1666,14 @@ def make_link_header(
         type = type or href.get("type")  # noqa
         title = title or href.get("title")
         charset = charset or href.get("charset")  # noqa
+        anchor = anchor or href.get("anchor")
         hreflang = hreflang or href.get("hreflang")
         href = href["href"]
     if not rel:
         raise ValueError(f"Missing required 'rel' parameter to form a valid 'Link' header for [{href}].")
     link = f"<{href}>; rel=\"{rel}\""
+    if anchor:
+        link += f"; anchor=\"{anchor}\""
     if type:
         link += f"; type=\"{type}\""
     if charset:

@@ -2745,6 +2745,13 @@ def test_make_link_header():
     link = make_link_header("https://example.com/test", type="text/plain", rel="test")
     assert link == "<https://example.com/test>; rel=\"test\"; type=\"text/plain\""
 
+    # :rfc:`8288` "anchor" parameter must be supported, either individually or via dictionary unpacking
+    link = make_link_header("https://example.com/test", rel="test", anchor="https://example.com/")
+    assert link == "<https://example.com/test>; rel=\"test\"; anchor=\"https://example.com/\""
+
+    link = make_link_header({"href": "https://example.com/test", "rel": "test", "anchor": "https://example.com/"})
+    assert link == "<https://example.com/test>; rel=\"test\"; anchor=\"https://example.com/\""
+
 
 @pytest.mark.parametrize(
     ["link_header", "expect_link"],

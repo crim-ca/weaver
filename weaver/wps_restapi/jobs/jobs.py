@@ -474,6 +474,20 @@ def get_job_status(request):
     else:
         job_body = job.json(request)
 
+    # announce the job provenance endpoint when available, so services can discover job PROV
+    # without prior knowledge of the OGC API conventions (ref: #1082)
+    if job.success:
+        prov_link = next(
+            (link for link in job.links(request) if link["rel"] == sd.W3C_PROV_REL_HAS_PROVENANCE_URI),
+            None
+        )
+        if prov_link:
+            link_values = []
+            if "Link" in headers:
+                link_values.append(headers["Link"])
+            link_values.append(make_link_header(prov_link))
+            headers["Link"] = ", ".join(link_values)
+
     # adjust response contents according to rendering
     # provide 'job' object directly for HTML templating to allow extra operations dynamically
     if ContentType.APP_JSON in content_type:

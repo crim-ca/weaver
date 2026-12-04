@@ -14,6 +14,7 @@ from tests.utils import mocked_execute_celery, mocked_sub_requests, mocked_wps_o
 from weaver.formats import ContentType, OutputFormat
 from weaver.provenance import ProvenanceFormat, ProvenancePathType
 from weaver.status import Status
+from weaver.utils import explode_headers
 from weaver.wps_restapi import swagger_definitions as sd
 
 if TYPE_CHECKING:
@@ -604,6 +605,24 @@ class TestJobProvenance(TestJobProvenanceBase):
             href_fmt[0].endswith("/prov") and href_fmt[1]
             for href_fmt in (link["href"].split("?", 1) for link in prov_links)
         )
+
+    def test_job_status_prov_link_header(self):
+        """
+        Ensure successful job status announces the provenance endpoint using the ``Link`` header,
+        so generic services can discover job PROV without OGC API knowledge (ref: #1082).
+        """
+        resp = self.app.get(self.job_url, headers=self.json_headers)
+        assert resp.status_code == 200
+        prov_links = [
+            link for link in explode_headers(resp.headers).getall("Link")
+            if f"rel=\"{sd.W3C_PROV_REL_HAS_PROVENANCE_URI}\"" in link
+        ]
+        assert len(prov_links) == 1, "Expected provenance announcement Link header for successful job."
+        prov_link = prov_links[0]
+        href = prov_link.split(";", 1)[0].strip("<>")
+        anchor = prov_link.split("anchor=\"", 1)[-1].split("\"", 1)[0]
+        assert href == f"{self.job_url}/prov"
+        assert anchor == self.job_url, "Provenance Link must apply to the job resource itself."
 
     @parameterized.expand(
         itertools.product(

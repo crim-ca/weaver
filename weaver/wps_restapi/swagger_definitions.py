@@ -273,6 +273,10 @@ OGC_API_PROC_REL_JOB_RESULTS_URI = f"{OGC_API_PROC_REL_BASE_URI}/results"
 OGC_API_PROC_REL_JOB_LIST_URI = f"{OGC_API_PROC_REL_BASE_URI}/job-list"
 OGC_API_PROC_REL_JOB_LOG_URI = f"{OGC_API_PROC_REL_BASE_URI}/log"
 
+# W3C PROV link relations (:rfc:`8288` compatible) used to announce related resources
+W3C_PROV_REL_BASE_URI = "http://www.w3.org/ns/prov#"
+W3C_PROV_REL_HAS_PROVENANCE_URI = f"{W3C_PROV_REL_BASE_URI}has_provenance"
+
 OGC_API_PROC_PROFILE_BASE_URI = "https://www.opengis.net/def/profile/OGC/0"
 OGC_API_PROC_PROFILE_PROC_DESC_URI = f"{OGC_API_PROC_PROFILE_BASE_URI}/ogc-process-description"
 OGC_API_PROC_PROFILE_PROC_LIST_URI = f"{OGC_API_PROC_PROFILE_BASE_URI}/ogc-process-list"
@@ -1191,6 +1195,8 @@ class LinkRelationship(ExtendedMappingSchema):
 class LinkBase(LinkLanguage, MetadataBase):
     href = URL(description="Hyperlink reference.")
     type = MediaType(description="IANA identifier of content-type located at the link.", missing=drop)
+    anchor = ExtendedSchemaNode(String(), missing=drop,
+                                description="URI reference to which this link applies (:rfc:`8288`).")
 
 
 class Link(LinkRelationship, LinkBase, LinkId):
