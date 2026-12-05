@@ -51,6 +51,8 @@ jobs:
       # Label used to access the service container
       mongodb:
         image: mongo:7.0  # DockerHub
+        # Avoid dumping MongoDB service logs during GitHub Actions cleanup.
+        options: --log-driver none
         ports:
           - "27017:27017"
     strategy:

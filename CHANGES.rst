@@ -60,10 +60,14 @@ Changes:
   The `CLI` and ``WeaverClient`` encode query parameters accordingly.
 - Add missing and clarify `OpenAPI` descriptions of listing query parameters such as ``page``, ``limit``, ``ignore``
   and ``access``.
+- Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
+  error responses with a JSON body matching the problem details structure.
 
 Fixes:
 ------
-- No change.
+- Disable MongoDB service container logs in CI to avoid verbose cleanup output.
+- Fix logging format placeholders in the ``collection_processor`` builtin process to employ the ``%s`` style
+  expected by ``pylint`` (``logging-format-style=old``), removing the need for ``E1205`` suppressions.
 
 .. _changes_6.19.0:
 
