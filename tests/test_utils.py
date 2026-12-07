@@ -2739,11 +2739,44 @@ def test_get_response_profile(test_request, test_headers, expect_profile):
 
 
 def test_make_link_header():
+    # Missing rel parameter
     with pytest.raises(ValueError):
         make_link_header("https://example.com/test", type="text/plain")
-
+    # First argument as a dictionary missing href
+    with pytest.raises(ValueError):
+        make_link_header(dict(foobar="https://example.com/test", rel="test"))
+    # Argument form
     link = make_link_header("https://example.com/test", type="text/plain", rel="test")
     assert link == "<https://example.com/test>; rel=\"test\"; type=\"text/plain\""
+    # Dictionary form
+    link = make_link_header(dict(href="https://example.com/test",
+                                 type="text/plain", rel="test"))
+    assert link == "<https://example.com/test>; rel=\"test\"; type=\"text/plain\""
+    # Extension attributes
+    link = make_link_header({"href": "https://example.com/test",
+                             "title*": "title"},
+                            type="text/plain", rel="test")
+    assert link == (
+        "<https://example.com/test>; rel=\"test\"; "
+        "type=\"text/plain\"; title*=\"title\""
+    )
+    # Argument form with kwargs
+    link = make_link_header("https://example.com/test", type="text/plain",
+                            rel="test", foo="bar")
+    assert link == (
+        "<https://example.com/test>; rel=\"test\"; "
+        "type=\"text/plain\"; foo=\"bar\""
+    )
+    # Verify explicit ordering
+    link = make_link_header("https://example.com/test",
+                            type="text/plain",
+                            rel="test",
+                            anchor="#foobar",
+                            spam="viking")
+    assert link == (
+        "<https://example.com/test>; rel=\"test\"; "
+        "anchor=\"#foobar\"; type=\"text/plain\"; spam=\"viking\""
+    )
 
 
 @pytest.mark.parametrize(

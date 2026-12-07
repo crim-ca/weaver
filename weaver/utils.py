@@ -1639,6 +1639,13 @@ def get_href_headers(
     return headers
 
 
+# Use a dict to allow membership testing and explicit ordering
+LINK_ATTR_ORDER = {
+    key: 1 for key in
+    ("rel", "anchor", "type", "charset", "profile", "title", "hreflang")
+}
+
+
 def make_link_header(
     href,           # type: Union[str, Link]
     hreflang=None,  # type: Optional[str]
@@ -1653,35 +1660,46 @@ def make_link_header(
 
     Parameter names are specifically selected to allow direct unpacking from the dictionary representation.
     Otherwise, a dictionary can be passed as the first parameter, allowing other parameters to act as override values.
+    Extra parameters may be passed as extra keyword arguments.
+    Parameters whose names contain characters such as '*' not allowed in Python identifiers
+    may also be passed by using a dictionary for the first parameter.
     Alternatively, all parameters can be supplied individually.
 
     .. note::
         Parameter :paramref:`rel` is optional to allow unpacking with a single parameter,
         but its value is required to form a valid ``Link`` header.
     """
-    params = {}
+    # Ensure that params are constructed in LINK_ATTR_ORDER
+    params = {}  # type: Dict[str, Optional[str]]
     if isinstance(href, dict):
-        rel = rel or href.get("rel")
-        type = type or href.get("type")  # noqa
-        title = title or href.get("title")
-        charset = charset or href.get("charset")  # noqa
-        hreflang = hreflang or href.get("hreflang")
-        href = href["href"]
-    if not rel:
-        raise ValueError(f"Missing required 'rel' parameter to form a valid 'Link' header for [{href}].")
-    link = f"<{href}>; rel=\"{rel}\""
+        target = href.get("href")
+        for key in LINK_ATTR_ORDER:
+            params[key] = href.get(key, None)
+        for key, val in href.items():
+            if key != "href" and key not in LINK_ATTR_ORDER:
+                params[key] = val
+    else:
+        target = href
+        params = {key: None for key in LINK_ATTR_ORDER}
+    if not target:
+        raise ValueError("Missing required link target to form a valid 'Link' header.")
+    if rel:
+        params["rel"] = rel
+    if not params["rel"]:
+        raise ValueError(f"Missing required 'rel' parameter to form a valid 'Link' header for [{target}].")
     if type:
-        link += f"; type=\"{type}\""
+        params["type"] = type
     if charset:
-        link += f"; charset=\"{charset}\""
+        params["charset"] = charset
     if title:
-        link += f"; title=\"{title}\""
+        params["title"] = title
     if hreflang:
-        link += f"; hreflang={hreflang}"
-    if params:
-        for key, val in params.items():
-            link += f"; {key}={val}"
-    return link
+        params["hreflang"] = hreflang
+    params.update(kwargs)
+    return "; ".join((f"<{target}>",
+                      *(f"{key}=\"{val}\""
+                        for key, val in params.items()
+                        if val)))
 
 
 def parse_link_header(link_header):
