@@ -16,6 +16,8 @@ Changes:
   error responses with a JSON body matching the problem details structure.
 - Align the OGC API - Processes - Part 2 (Deploy, Replace, Undeploy) ``conformsTo`` requirements, recommendations,
   permissions and conformance class URIs with the reorganized definitions
+  and add the inherited `OGC API - Common - Part 5 <https://docs.ogc.org/DRAFTS/20-002r2.html>`_ definitions,
+  leaving unsupported ones commented as pending
   (relates to `opengeospatial/ogcapi-processes#640 <https://github.com/opengeospatial/ogcapi-processes/pull/640>`_).
 
 Fixes:
