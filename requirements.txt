@@ -35,7 +35,7 @@ colander<2
 cornice
 #cornice_swagger>=0.7.0
 cornice-swagger @ git+https://github.com/fmigneault/cornice.ext.swagger.git@openapi-3
-cryptography>=50.0.2
+cryptography>=51.0.1
 # cwltool>=3.3.20261106131234 is the main branch where the below prov PR pin derives from
 cwltool>=3.3.20261106131234
 # https://github.com/common-workflow-language/cwltool/pull/2349 updates to prov 3.3.0 (needed for PROV-JSONLD)
