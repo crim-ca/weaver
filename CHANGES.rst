@@ -14,6 +14,9 @@ Changes:
 --------
 - Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
   error responses with a JSON body matching the problem details structure.
+- Align the OGC API - Processes - Part 2 (Deploy, Replace, Undeploy) ``conformsTo`` requirements, recommendations,
+  permissions and conformance class URIs with the reorganized definitions
+  (relates to `opengeospatial/ogcapi-processes#640 <https://github.com/opengeospatial/ogcapi-processes/pull/640>`_).
 
 Fixes:
 ------
