@@ -488,7 +488,7 @@ def get_conformance(category, settings):
         f"{ogcapi_common5}/conf/handling/prefer",
         f"{ogcapi_common5}/conf/handling/preference-applied",
         f"{ogcapi_common5}/conf/handling/strict",
-        # FIXME: pending Common Part 5 conformance classes (OPTIONS documentation/headers, resource id, representation, locking)
+        # FIXME: pending Common Part 5 conformance classes (OPTIONS, resource id, representation, locking)
         #  (OPTIONS: https://github.com/crim-ca/weaver/issues/1165)
         # f"{ogcapi_common5}/conf/create-replace-delete/options",
         # f"{ogcapi_common5}/conf/create-replace-delete/replace-exceptions",
@@ -533,7 +533,7 @@ def get_conformance(category, settings):
         f"{ogcapi_common5}/req/handling/prefer",
         f"{ogcapi_common5}/req/handling/preference-applied",
         f"{ogcapi_common5}/req/handling/strict",
-        # FIXME: pending Common Part 5 requirements (OPTIONS documentation/headers, resource id, representation, locking)
+        # FIXME: pending Common Part 5 requirements (OPTIONS, resource id, representation, locking)
         #  (OPTIONS: https://github.com/crim-ca/weaver/issues/1165)
         # f"{ogcapi_common5}/req/create-replace-delete/options-op",
         # f"{ogcapi_common5}/req/create-replace-delete/options-response",
