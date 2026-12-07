@@ -124,7 +124,7 @@ shapely
 simplejson
 urllib3>=2.8.0
 urlmatch
-xmltodict>=1.0.4
+xmltodict>=1.0.6
 webob
 werkzeug>=3.1.9
 zipp>=4.1.2 # not directly required, pinned by Snyk to avoid a vulnerability
