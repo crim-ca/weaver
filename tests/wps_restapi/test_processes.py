@@ -2614,6 +2614,92 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         desc = self.get_process_description("cat-tool", schema=ProcessSchema.OLD)
         assert desc["process"]["id"] == "cat-tool"
 
+    @staticmethod
+    def make_graph_with_unused_tool():
+        tool = {
+            "class": "CommandLineTool",
+            "inputs": {"message": "string"},
+            "outputs": {"output": {"type": "File", "outputBinding": {"glob": "output.txt"}}},
+            "requirements": {"DockerRequirement": {"dockerPull": "alpine:latest"}},
+            "baseCommand": ["sh", "-c"],
+            "arguments": ["echo $(inputs.message) > output.txt"],
+        }
+        return {
+            "cwlVersion": "v1.2",
+            "$graph": [
+                {"id": "#w-used-tool", **tool},
+                {"id": "#w-unused-tool", **tool},
+                {
+                    "class": "Workflow",
+                    "id": "#w-main",
+                    "inputs": {"message": "string"},
+                    "outputs": {"result": {"type": "File", "outputSource": "echo_step/output"}},
+                    "steps": {
+                        "echo_step": {"run": "w-used-tool", "in": {"message": "message"}, "out": ["output"]},
+                    },
+                },
+            ],
+        }
+
+    def test_deploy_process_CWL_direct_graph_select_workflow_param(self):
+        """
+        Test deployment of a selected workflow from a ``$graph`` using the ``w`` query parameter.
+
+        Only the selected workflow and its referenced sub-steps must be deployed.
+
+        .. seealso::
+            ``/req/cwl/deploy-w-param``
+        """
+        cwl = self.make_graph_with_unused_tool()
+        headers = {"Content-Type": ContentType.APP_CWL_JSON}
+        resp = mocked_sub_requests(self.app, "post", "/processes?w=w-main", data=cwl,
+                                   headers=headers, only_local=True)
+        assert resp.status_code == 201, f"Unexpected response: {resp.status_code}: {resp.json}"
+        assert resp.json["processSummary"]["id"] == "w-main"
+        self.get_process_description("w-used-tool", schema=ProcessSchema.OLD)
+        resp = self.app.get("/processes/w-unused-tool", headers=self.json_headers, expect_errors=True)
+        assert resp.status_code == 404
+
+    @parameterized.expand([
+        ("w-unknown", sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI),
+        ("", sd.OGC_API_PROC_PART1_EXC_INVALID_PARAMETER_URI),
+    ])
+    def test_deploy_process_CWL_direct_graph_select_workflow_param_error(self, workflow_id, error_type):
+        """
+        Test invalid workflow selection with the ``w`` query parameter.
+
+        .. seealso::
+            ``/req/cwl/deploy-exception-workflow-not-found``
+        """
+        cwl = self.make_graph_with_unused_tool()
+        headers = {"Content-Type": ContentType.APP_CWL_JSON}
+        resp = mocked_sub_requests(self.app, "post", f"/processes?w={workflow_id}", data=cwl,
+                                   headers=headers, only_local=True, expect_errors=True)
+        assert resp.status_code == 400, f"Unexpected response: {resp.status_code}: {resp.json}"
+        assert resp.json["type"] == error_type
+
+    def test_deploy_process_CWL_select_workflow_param_not_graph(self):
+        """
+        Test the ``w`` query parameter is rejected when the CWL does not provide a ``$graph`` to select from.
+        """
+        cwl = self.make_graph_with_unused_tool()["$graph"][0]
+        cwl.update({"cwlVersion": "v1.2", "id": "w-single-tool"})
+        headers = {"Content-Type": ContentType.APP_CWL_JSON}
+        resp = mocked_sub_requests(self.app, "post", "/processes?w=w-single-tool", data=cwl,
+                                   headers=headers, only_local=True, expect_errors=True)
+        assert resp.status_code == 400, f"Unexpected response: {resp.status_code}: {resp.json}"
+        assert resp.json["type"] == sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI
+
+    def test_deploy_process_multipart_select_workflow_param(self):
+        """
+        Test the ``w`` query parameter is rejected when combined with a multipart request.
+        """
+        headers = {"Content-Type": f"{ContentType.MULTIPART_MIXED}; boundary=test-boundary"}
+        body = "--test-boundary--\r\n"
+        resp = mocked_sub_requests(self.app, "post", "/processes?w=w-main", data=body,
+                                   headers=headers, only_local=True, expect_errors=True)
+        assert resp.status_code == 400, f"Unexpected response: {resp.status_code}: {resp.json}"
+
     def test_deploy_process_CWL_direct_graph_multi_valid(self):
         """
         Test deployment of multiple CWL definitions via ``$graph``.
