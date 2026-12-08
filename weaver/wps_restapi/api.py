@@ -510,10 +510,8 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_part2}/req/cwl/body",
         f"{ogcapi_proc_part2}/req/cwl/execution-unit",
         f"{ogcapi_proc_part2}/req/cwl/deploy-body",
-        # FIXME: multi-CWL $graph (class: Workflow), must allow section of 1 with 'w' query param
-        # (https://github.com/crim-ca/weaver/issues/739)
-        # f"{ogcapi_proc_part2}/req/cwl/deploy-w-param",
-        # f"{ogcapi_proc_part2}/req/cwl/deploy-exception-workflow-not-found",
+        f"{ogcapi_proc_part2}/req/cwl/deploy-w-param",
+        f"{ogcapi_proc_part2}/req/cwl/deploy-exception-workflow-not-found",
         f"{ogcapi_proc_part2}/req/cwl/package-response-body",
         f"{ogcapi_proc_part2}/req/cwl/replace-body",
         f"{ogcapi_proc_part2}/per/deploy-replace-undeploy/additional-status-codes",

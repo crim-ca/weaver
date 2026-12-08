@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import tempfile
+from copy import deepcopy
 from email.mime.text import MIMEText
 from typing import cast
 
@@ -42,7 +43,8 @@ from weaver.processes.utils import (  # noqa: W0212
     register_wps_processes_from_config,
     resolve_cwl_graph,
     resolve_deployment_order,
-    resolve_process_reference
+    resolve_process_reference,
+    select_cwl_graph_workflow
 )
 from weaver.utils import Version, VersionLevel
 from weaver.wps_restapi import swagger_definitions as sd
@@ -1450,6 +1452,83 @@ class TestMultipartDeployment:
         # Original package should be preserved
         assert original_package == package
         assert "$graph" in original_package
+
+    def test_select_cwl_graph_workflow_with_substeps(self):
+        """
+        Test :func:`select_cwl_graph_workflow` keeps only the selected workflow and its referenced sub-steps.
+
+        Steps referencing processes outside the ``$graph`` (pre-deployed) must remain as references.
+        """
+        package = {
+            "cwlVersion": "v1.2",
+            "$namespaces": {"test": "http://example.com/"},
+            "$graph": [
+                {"class": "CommandLineTool", "id": "#tool-1"},
+                {"class": "CommandLineTool", "id": "#tool-2"},
+                {"class": "CommandLineTool", "id": "#unused"},
+                {
+                    "class": "Workflow",
+                    "id": "#other",
+                    "steps": {"s": {"run": "#unused", "in": {}, "out": []}},
+                },
+                {
+                    "class": "Workflow",
+                    "id": "#main",
+                    "steps": [
+                        {"id": "a", "run": "#tool-1", "in": {}, "out": []},
+                        {"id": "b", "run": {"class": "Workflow", "steps": {"c": {"run": "tool-2"}}}},
+                        {"id": "c", "run": "already-deployed", "in": {}, "out": []},
+                    ],
+                },
+            ],
+        }
+        original = deepcopy(package)
+        result = select_cwl_graph_workflow(package, "main")
+        assert package == original, "input package must not be modified"
+        assert result["cwlVersion"] == "v1.2"
+        assert result["$namespaces"] == package["$namespaces"]
+        assert [item["id"] for item in result["$graph"]] == ["#tool-1", "#tool-2", "#main"]
+        assert result["$graph"][-1]["steps"][2]["run"] == "already-deployed"
+
+    def test_select_cwl_graph_workflow_tool(self):
+        """
+        Test :func:`select_cwl_graph_workflow` with a selected item without any sub-step.
+        """
+        package = {
+            "cwlVersion": "v1.2",
+            "$graph": [
+                {"class": "CommandLineTool", "id": "#tool-1"},
+                {"class": "CommandLineTool", "id": "#tool-2"},
+            ],
+        }
+        result = select_cwl_graph_workflow(package, "#tool-2")
+        assert result["$graph"] == [{"class": "CommandLineTool", "id": "#tool-2"}]
+
+    @pytest.mark.parametrize("package,workflow_id,error_type", [
+        (
+            {"cwlVersion": "v1.2", "$graph": [{"class": "Workflow", "id": "#main"}]},
+            "unknown",
+            sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI,
+        ),
+        (
+            {"cwlVersion": "v1.2", "class": "CommandLineTool", "id": "tool"},
+            "tool",
+            sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI,
+        ),
+        (
+            {"cwlVersion": "v1.2", "$graph": [{"class": "Workflow", "id": "#main"}]},
+            "",
+            sd.OGC_API_PROC_PART1_EXC_INVALID_PARAMETER_URI,
+        ),
+    ], ids=["unknown_id", "no_graph", "empty_id"])
+    def test_select_cwl_graph_workflow_errors(self, package, workflow_id, error_type):
+        """
+        Test :func:`select_cwl_graph_workflow` reports the relevant error when selection cannot be resolved.
+        """
+        with pytest.raises(HTTPBadRequest) as exc_info:
+            select_cwl_graph_workflow(package, workflow_id)
+        assert exc_info.value.json["type"] == error_type
+        assert exc_info.value.json["status"] == 400
 
     @pytest.mark.parametrize("packages,expected_tool_count,expected_workflow", [
         ([{"class": "Workflow", "id": "test-workflow"}], 0, "workflow"),
