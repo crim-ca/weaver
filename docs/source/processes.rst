@@ -292,6 +292,29 @@ restructuring of multiple files into a single document before deployment.
 and ``$graph`` approach ultimately resolve to equivalent internal representations, so users can choose
 whichever method best fits their workflow development process.
 
+.. _proc_ogc_api_multi_cwl_select:
+
+Selecting a Workflow from a CWL ``$graph``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When a `CWL Packed Documents`_ contains multiple definitions, the ``w`` query parameter of ``POST /processes``
+can be used to select the :term:`Workflow` to deploy by its ``id``. The leading ``#`` of the ``id`` is optional.
+The selected :term:`Workflow` and the sub-steps it references within the ``$graph`` are deployed, while other
+definitions of the ``$graph`` are ignored. Steps that refer to processes outside the ``$graph``
+(e.g.: already deployed) remain as references.
+
+.. code-block:: http
+
+    POST /processes?w=main-workflow HTTP/1.1
+    Content-Type: application/cwl+json
+
+A ``400 Bad Request`` is returned if ``w`` is empty, if it cannot be found in the ``$graph``, or if the submitted
+:term:`CWL` has no ``$graph`` to select from (``workflow-not-found`` exception). The ``w`` parameter cannot be
+combined with a ``multipart`` deployment request.
+
+.. seealso::
+    |ogc-api-proc-part2|_ requirements ``/req/cwl/deploy-w-param`` and
+    ``/req/cwl/deploy-exception-workflow-not-found``.
 .. seealso::
     For automated multi-CWL deployment using the CLI, refer to :ref:`cli_example_deploy`.
 
