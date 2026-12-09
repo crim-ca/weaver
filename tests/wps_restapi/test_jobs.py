@@ -598,7 +598,7 @@ class WpsRestApiJobsTest(JobUtils):
 
     @pytest.mark.oap_part1
     def test_get_jobs_link_profile_ogc_job_list(self):
-        path = "/jobs"
+        path = sd.jobs_service.path
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.content_type == ContentType.APP_JSON
@@ -664,7 +664,7 @@ class WpsRestApiJobsTest(JobUtils):
         with contextlib.ExitStack() as stack:
             for runner in mocked_process_job_runner():
                 stack.enter_context(runner)
-            path = f"/processes/{self.process_public.identifier}/jobs"
+            path = sd.process_jobs_service.path.format(process_id=self.process_public.identifier)
             resp = self.app.post_json(path, params=body, headers=self.json_headers)
             assert resp.status_code == 201
             assert resp.content_type == ContentType.APP_JSON
@@ -1409,7 +1409,7 @@ class WpsRestApiJobsTest(JobUtils):
         with contextlib.ExitStack() as stack:
             for runner in mocked_process_job_runner():
                 stack.enter_context(runner)
-            path = f"/processes/{self.process_public.identifier}/jobs"
+            path = sd.process_jobs_service.path.format(process_id=self.process_public.identifier)
             resp = self.app.post_json(path, params=body, headers=self.json_headers)
             assert resp.status_code == 201
             assert resp.content_type == ContentType.APP_JSON
@@ -1418,7 +1418,7 @@ class WpsRestApiJobsTest(JobUtils):
 
     @pytest.mark.oap_part1
     def test_get_job_status_link_profile_ogc_job_description(self):
-        path = f"/jobs/{self.job_info[0].id}"
+        path = sd.job_service.path.format(job_id=self.job_info[0].id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.content_type == ContentType.APP_JSON
@@ -1589,7 +1589,7 @@ class WpsRestApiJobsTest(JobUtils):
             }
             headers = {"Accept-Profile": profile}
             headers.update(self.json_headers)
-            path = f"/processes/{self.process_public.identifier}/jobs"
+            path = sd.process_jobs_service.path.format(process_id=self.process_public.identifier)
             resp = mocked_sub_requests(self.app, "post_json", path, data=body, headers=headers, only_local=True)
             assert resp.status_code == 406, resp.text
             assert resp.content_type == ContentType.APP_PROBLEM_JSON
@@ -1688,7 +1688,7 @@ class WpsRestApiJobsTest(JobUtils):
             (410, job_dismissed, "JobDismissed", "result-not-available", None, {"status": Status.DISMISSED}),
         ]:
             for what in ["outputs", "results"]:
-                path = f"/jobs/{job.id}/{what}"
+                path = sd.job_service.path.format(job_id=job.id) + f"/{what}"
                 case = (
                     f"Failed using (Path: {path}, Status: {job.status}, Code: {code}, Job: {job}, "
                     f"Title: {title}, Error: {error_type}, Cause: {cause})"
@@ -1728,7 +1728,7 @@ class WpsRestApiJobsTest(JobUtils):
             )
         )
 
-        resp = self.app.get(f"/jobs/{job.id}", headers=self.json_headers)
+        resp = self.app.get(sd.job_service.path.format(job_id=job.id), headers=self.json_headers)
         assert resp.status_code == 200
 
         output_links = [link for link in resp.json.get("links", []) if link.get("rel") == "output"]
@@ -1852,7 +1852,7 @@ class WpsRestApiJobsTest(JobUtils):
 
     @pytest.mark.oap_part4
     def test_job_logs_formats(self):
-        path = f"/jobs/{self.job_info[0].id}/logs"
+        path = sd.job_logs_service.path.format(job_id=self.job_info[0].id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert ContentType.APP_JSON in resp.content_type
@@ -1919,7 +1919,7 @@ class WpsRestApiJobsTest(JobUtils):
 
     @pytest.mark.oap_part4
     def test_job_logs_formats_unsupported(self):
-        path = f"/jobs/{self.job_info[0].id}/logs"
+        path = sd.job_logs_service.path.format(job_id=self.job_info[0].id)
         resp = self.app.get(path, headers={"Accept": ContentType.IMAGE_GEOTIFF}, expect_errors=True)
         assert resp.status_code == 406
         assert ContentType.APP_PROBLEM_JSON in resp.content_type
@@ -1936,7 +1936,7 @@ class WpsRestApiJobsTest(JobUtils):
     def test_job_statistics_missing(self):
         job = self.job_info[0]
         assert job.status == Status.SUCCESSFUL, "invalid job status to run test"
-        path = f"/jobs/{job.id}/statistics"
+        path = sd.job_stats_service.path.format(job_id=job.id)
         resp = self.app.get(path, headers=self.json_headers, expect_errors=True)
         assert resp.status_code == 404, "even if job is successful, expects not found if no statistics are available"
 
@@ -1949,7 +1949,7 @@ class WpsRestApiJobsTest(JobUtils):
             statistics=stats
         )
         try:
-            path = f"/jobs/{job.id}/statistics"
+            path = sd.job_stats_service.path.format(job_id=job.id)
             resp = self.app.get(path, headers=self.json_headers)
             assert resp.status_code == 200
             assert resp.json == stats
@@ -1964,7 +1964,7 @@ class WpsRestApiJobsTest(JobUtils):
             inputs={"test": "data"}, outputs={"test": {"transmissionMode": ExecuteTransmissionMode.VALUE}},
             accept_profile=sd.OGC_API_PROC_PROFILE_RESULTS_URI,
         )
-        path = f"/jobs/{new_job.id}/inputs"
+        path = sd.job_inputs_service.path.format(job_id=new_job.id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 308
         assert resp.headers["Location"].endswith("/definition")
@@ -1978,7 +1978,7 @@ class WpsRestApiJobsTest(JobUtils):
             accept_profile=sd.OGC_API_PROC_PROFILE_RESULTS_URI,
         )
 
-        path = f"/jobs/{new_job.id}/definition"
+        path = sd.job_definition_service.path.format(job_id=new_job.id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.json["inputs"] == {"test": "data"}
@@ -2004,7 +2004,7 @@ class WpsRestApiJobsTest(JobUtils):
             results=[{"id": "test", "value": "data"}],
         )
 
-        path = f"/jobs/{new_job.id}/outputs"
+        path = sd.job_outputs_service.path.format(job_id=new_job.id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.json["outputs"] == {"test": {"value": "data"}}
@@ -3688,7 +3688,7 @@ class WpsRestApiJobsTest(JobUtils):
                 "weaver.wps_restapi.jobs.utils.get_wps_local_status_location",
                 return_value=tmp_xml_status.name,
             ):
-                path = f"/jobs/{job.id}"
+                path = sd.job_service.path.format(job_id=job.id)
                 resp = self.app.get(path, headers=headers, params=params)
 
         assert resp.status_code == 200
@@ -3728,14 +3728,14 @@ class WpsRestApiJobsTest(JobUtils):
         # this test considers that jobs are not created by actual execution
         # therefore, the XML file does not actually exist
         job = self.job_info[0]
-        path = f"/jobs/{job.id}"
+        path = sd.job_service.path.format(job_id=job.id)
         resp = self.app.get(path, params={"f": OutputFormat.XML}, expect_errors=True)
         assert resp.status_code == 410
 
     def test_job_status_html_success(self):
         job = self.job_info[0]
         assert job.status == Status.SUCCESSFUL, "Precondition invalid."
-        path = f"/jobs/{job.id}"
+        path = sd.job_service.path.format(job_id=job.id)
         resp = self.app.get(path, headers=self.html_headers)
         body = resp.text
         assert body.startswith("<!DOCTYPE html>")
@@ -3758,7 +3758,7 @@ class WpsRestApiJobsTest(JobUtils):
     def test_job_status_html_failed(self):
         job = self.job_info[1]
         assert job.status == Status.FAILED, "Precondition invalid."
-        path = f"/jobs/{job.id}"
+        path = sd.job_service.path.format(job_id=job.id)
         resp = self.app.get(path, headers=self.html_headers)
         body = resp.text
         assert body.startswith("<!DOCTYPE html>")
