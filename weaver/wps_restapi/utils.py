@@ -17,6 +17,9 @@ from weaver.wps_restapi import swagger_definitions as sd
 if TYPE_CHECKING:
     from typing import Any, Dict, Optional
 
+    from pyramid.request import Request
+    from pyramid.response import Response
+
     from weaver.typedefs import AnyCallableWrapped, AnySettingsContainer, HeadersType, Params, Return, SettingsType
 
 LOGGER = logging.getLogger(__name__)
@@ -75,6 +78,19 @@ class HTTPHeadFileResponse(HTTPSuccessful):
         """
         No contents for HEAD request.
         """
+
+
+def apply_head_response(request, response):
+    # type: (Request, Response) -> Response
+    """
+    Converts the response to an equivalent body-less one when the request method is HTTP HEAD.
+
+    Allows the same view function to handle both HTTP GET and HEAD, reporting the same headers for both.
+    Any other request method returns the response unmodified.
+    """
+    if request.method != "HEAD":
+        return response
+    return HTTPHeadFileResponse(code=response.status_code, headers=list(response.headers.items()))
 
 
 def get_wps_restapi_base_path(container):

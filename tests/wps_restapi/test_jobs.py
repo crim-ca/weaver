@@ -3755,6 +3755,41 @@ class WpsRestApiJobsTest(JobUtils):
         results_scripts = list(results_divs[-1].find("script"))
         assert "fetch_job_results" in results_scripts[-1]
 
+    def test_job_head_same_headers_as_get(self):
+        job = self.make_job(
+            task_id=self.fully_qualified_test_name(), process=self.process_public.identifier, service=None,
+            status=Status.SUCCESSFUL, progress=100, access=Visibility.PUBLIC,
+            results=[{"id": "test", "value": "data"}],
+        )
+        for service in [sd.job_service, sd.job_outputs_service, sd.job_results_service]:
+            path = service.path.format(job_id=job.id)
+            resp_get = self.app.get(path, headers=self.json_headers)
+            resp_head = self.app.head(path, headers=self.json_headers)
+            assert resp_get.status_code == 200, path
+            assert resp_head.status_code == 200, path
+            assert not resp_head.body, path
+            assert resp_head.content_type == resp_get.content_type, path
+            assert resp_head.headers.get("Content-Length") == resp_get.headers.get("Content-Length"), path
+
+    def test_job_status_head_html(self):
+        job = self.job_info[0]
+        path = sd.job_service.path.format(job_id=job.id)
+        resp_get = self.app.get(path, headers=self.html_headers)
+        resp_head = self.app.head(path, headers=self.html_headers)
+        assert resp_head.status_code == 200
+        assert not resp_head.body
+        assert resp_head.content_type == ContentType.TEXT_HTML
+        assert resp_head.headers.get("Content-Length") == resp_get.headers.get("Content-Length")
+
+    def test_job_head_not_successful_same_error_as_get(self):
+        job = self.job_info[1]
+        assert job.status != Status.SUCCESSFUL, "Precondition invalid."
+        path = sd.job_results_service.path.format(job_id=job.id)
+        resp_get = self.app.get(path, headers=self.json_headers, expect_errors=True)
+        resp_head = self.app.head(path, headers=self.json_headers, expect_errors=True)
+        assert resp_get.status_code >= 400
+        assert resp_head.status_code == resp_get.status_code
+
     def test_job_status_html_failed(self):
         job = self.job_info[1]
         assert job.status == Status.FAILED, "Precondition invalid."

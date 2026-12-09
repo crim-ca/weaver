@@ -14,6 +14,7 @@ from pyramid.httpexceptions import (
     HTTPUnprocessableEntity,
     HTTPUnsupportedMediaType
 )
+from pyramid.renderers import render_to_response
 from pyramid.settings import asbool
 
 from weaver import xml_util
@@ -62,6 +63,7 @@ from weaver.wps_restapi.jobs.utils import (
     validate_service_process
 )
 from weaver.wps_restapi.providers.utils import get_service
+from weaver.wps_restapi.utils import apply_head_response
 from weaver.wps_restapi.swagger_definitions import datetime_interval_parser
 
 if TYPE_CHECKING:
@@ -355,6 +357,13 @@ def trigger_job_execution(request):
     return submit_job_dispatch_task(job, container=request, force_submit=True)
 
 
+STATUS_HEAD_ACCEPT = [
+    ContentType.TEXT_HTML,
+    *ContentType.ANY_XML,
+    *sd.GetJobAcceptHeaderJSON().validator.choices,
+]
+
+
 @sd.provider_job_service.get(
     tags=[sd.TAG_JOBS, sd.TAG_STATUS, sd.TAG_PROVIDERS],
     schema=sd.GetProviderJobEndpoint(),
@@ -433,6 +442,27 @@ def trigger_job_execution(request):
     renderer=OutputFormat.JSON,
     response_schemas=sd.get_single_job_status_responses,
 )
+@sd.provider_job_service.decorator(
+    "HEAD",
+    tags=[sd.TAG_JOBS, sd.TAG_STATUS, sd.TAG_PROVIDERS],
+    schema=sd.GetProviderJobEndpoint(),
+    accept=STATUS_HEAD_ACCEPT,
+    response_schemas=sd.head_provider_single_job_status_responses,
+)
+@sd.process_job_service.decorator(
+    "HEAD",
+    tags=[sd.TAG_JOBS, sd.TAG_STATUS, sd.TAG_PROCESSES],
+    schema=sd.GetProcessJobEndpoint(),
+    accept=STATUS_HEAD_ACCEPT,
+    response_schemas=sd.head_single_job_status_responses,
+)
+@sd.job_service.decorator(
+    "HEAD",
+    tags=[sd.TAG_JOBS, sd.TAG_STATUS],
+    schema=sd.GetJobEndpoint(),
+    accept=STATUS_HEAD_ACCEPT,
+    response_schemas=sd.head_single_job_status_responses,
+)
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
 def get_job_status(request):
     # type: (PyramidRequest) -> AnyViewResponse
@@ -446,7 +476,7 @@ def get_job_status(request):
     content_type = str(get_header("Content-Type", headers, pop=True, default=""))
     media_type = clean_media_type_format(content_type, strip_parameters=True)
     if media_type in ContentType.ANY_XML or (media_type == ContentType.ANY and schema == JobStatusProfileSchema.WPS):
-        return get_job_status_wps_xml_response(job, request)
+        return apply_head_response(request, get_job_status_wps_xml_response(job, request))
 
     # apply additional properties that are profile-dependant
     if schema == JobStatusProfileSchema.OPENEO:
@@ -478,10 +508,15 @@ def get_job_status(request):
     # provide 'job' object directly for HTML templating to allow extra operations dynamically
     if ContentType.APP_JSON in content_type:
         resp = HTTPOk(json=job_body, headers=headers, content_type=content_type)
-        resp.headers.add("Link", make_link_header(job.prov_link()))
-        return resp
     request.response.headers.add("Link", make_link_header(job.prov_link()))
-    return Box(**job_body, job=job, box_intact_types=[Job])
+        return apply_head_response(request, resp)
+    if request.method == "HEAD":
+        if media_type == ContentType.TEXT_HTML:
+            renderer = "weaver.wps_restapi:templates/responses/job_status.mako"
+        else:
+            renderer = OutputFormat.JSON
+        return apply_head_response(request, render_to_response(renderer, job_box, request=request))
+    return job_box
 
 
 @sd.provider_job_service.patch(
@@ -732,6 +767,27 @@ def redirect_job_inputs(request):
     renderer=OutputFormat.JSON,
     response_schemas=sd.get_job_outputs_responses,
 )
+@sd.provider_outputs_service.decorator(
+    "HEAD",
+    tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
+    schema=sd.ProviderOutputsEndpoint(),
+    accept=ContentType.APP_JSON,
+    response_schemas=sd.head_provider_outputs_responses,
+)
+@sd.process_outputs_service.decorator(
+    "HEAD",
+    tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
+    schema=sd.ProcessOutputsEndpoint(),
+    accept=ContentType.APP_JSON,
+    response_schemas=sd.head_job_outputs_responses,
+)
+@sd.job_outputs_service.decorator(
+    "HEAD",
+    tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
+    schema=sd.JobOutputsEndpoint(),
+    accept=ContentType.APP_JSON,
+    response_schemas=sd.head_job_outputs_responses,
+)
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
 def get_job_outputs(request):
     # type: (PyramidRequest) -> AnyResponseType
@@ -748,7 +804,7 @@ def get_job_outputs(request):
     outputs = sd.JobOutputsBody().deserialize(outputs)
     resp = HTTPOk(json=outputs)
     resp.headers.add("Link", make_link_header(job.prov_link()))
-    return resp
+    return apply_head_response(request, resp)
 
 
 @sd.provider_result_value_service.get(
@@ -858,6 +914,27 @@ def get_job_output(request):
     renderer=OutputFormat.JSON,
     response_schemas=sd.get_job_results_responses,
 )
+@sd.provider_results_service.decorator(
+    "HEAD",
+    tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROVIDERS],
+    schema=sd.ProviderResultsEndpoint(),
+    accept=ContentType.APP_JSON,
+    response_schemas=sd.head_provider_results_responses,
+)
+@sd.process_results_service.decorator(
+    "HEAD",
+    tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
+    schema=sd.ProcessResultsEndpoint(),
+    accept=ContentType.APP_JSON,
+    response_schemas=sd.head_job_results_responses,
+)
+@sd.job_results_service.decorator(
+    "HEAD",
+    tags=[sd.TAG_JOBS, sd.TAG_RESULTS],
+    schema=sd.JobResultsEndpoint(),
+    accept=ContentType.APP_JSON,
+    response_schemas=sd.head_job_results_responses,
+)
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
 def get_job_results(request):
     # type: (PyramidRequest) -> AnyResponseType
@@ -867,7 +944,7 @@ def get_job_results(request):
     job = get_job(request)
     resp = get_job_results_response(job, container=request)
     resp.headers.add("Link", make_link_header(job.prov_link()))
-    return resp
+    return apply_head_response(request, resp)
 
 
 @sd.provider_results_index_service.get(

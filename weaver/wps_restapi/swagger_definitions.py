@@ -8831,6 +8831,12 @@ class OkGetJobStatusResponse(ExtendedMappingSchema):
     body = JobStatusInfo()
 
 
+class OkHeadJobStatusResponse(ExtendedMappingSchema):
+    description = "Job status headers, without contents."
+    header = ResponseHeaders()
+    body = NoContent(default="")
+
+
 class InvalidJobResponseSchema(ExtendedMappingSchema):
     description = "Job reference is not a valid UUID."
     header = ResponseHeaders()
@@ -8952,6 +8958,18 @@ class OkGetJobDefinitionResponse(ExtendedMappingSchema):
 class OkGetJobOutputsResponse(ExtendedMappingSchema):
     header = ResponseHeaders()
     body = JobOutputsBody()
+
+
+class OkHeadJobOutputsResponse(ExtendedMappingSchema):
+    description = "Job outputs headers, without contents."
+    header = ResponseHeaders()
+    body = NoContent(default="")
+
+
+class OkHeadJobResultsResponse(ExtendedMappingSchema):
+    description = "Job results headers, without contents."
+    header = ResponseHeaders()
+    body = NoContent(default="")
 
 
 class RedirectResponse(ExtendedMappingSchema):
@@ -9492,6 +9510,14 @@ get_provider_single_job_status_responses = copy(get_single_job_status_responses)
 get_provider_single_job_status_responses.update({
     "403": ForbiddenProviderLocalResponseSchema(),
 })
+head_single_job_status_responses = copy(get_single_job_status_responses)
+head_single_job_status_responses.update({
+    "200": OkHeadJobStatusResponse(description="success"),
+})
+head_provider_single_job_status_responses = copy(get_provider_single_job_status_responses)
+head_provider_single_job_status_responses.update({
+    "200": OkHeadJobStatusResponse(description="success"),
+})
 patch_job_responses = {
     "204": NoContentJobUpdatedResponse(),
     "404": NotFoundJobResponseSchema(),
@@ -9562,6 +9588,15 @@ get_provider_outputs_responses.update({
     "403": ForbiddenProviderLocalResponseSchema(),
 })
 
+head_job_outputs_responses = copy(get_job_outputs_responses)
+head_job_outputs_responses.update({
+    "200": OkHeadJobOutputsResponse(description="success"),
+})
+head_provider_outputs_responses = copy(get_provider_outputs_responses)
+head_provider_outputs_responses.update({
+    "200": OkHeadJobOutputsResponse(description="success"),
+})
+
 get_job_output_responses = {
     "200": OkGetJobOutputsResponse(description="success"),
     "400": InvalidJobResponseSchema(),
@@ -9608,6 +9643,14 @@ get_job_results_responses = {
 get_provider_results_responses = copy(get_job_results_responses)
 get_provider_results_responses.update({
     "403": ForbiddenProviderLocalResponseSchema(),
+})
+head_job_results_responses = copy(get_job_results_responses)
+head_job_results_responses.update({
+    "200": OkHeadJobResultsResponse(description="success"),
+})
+head_provider_results_responses = copy(get_provider_results_responses)
+head_provider_results_responses.update({
+    "200": OkHeadJobResultsResponse(description="success"),
 })
 get_job_result_responses = {
     "200": JobResultContentResponse(description="success by value"),
