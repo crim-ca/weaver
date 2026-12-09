@@ -294,14 +294,15 @@ whichever method best fits their workflow development process.
 
 .. _proc_ogc_api_multi_cwl_select:
 
-Selecting a Workflow from a CWL ``$graph``
+Selecting a Process from a CWL ``$graph``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When a `CWL Packed Documents`_ contains multiple definitions, the ``w`` query parameter of ``POST /processes``
-can be used to select the :term:`Workflow` to deploy by its ``id``. The leading ``#`` of the ``id`` is optional.
-The selected :term:`Workflow` and the sub-steps it references within the ``$graph`` are deployed, while other
-definitions of the ``$graph`` are ignored. Steps that refer to processes outside the ``$graph``
-(e.g.: already deployed) remain as references.
+When `CWL Packed Documents`_ contains multiple definitions, the ``w`` query parameter of ``POST /processes``
+can be used to select the :term:`Process` to deploy by its ``id``. The selected definition can be any :term:`CWL`
+process of the ``$graph``, such as a ``Workflow`` or a ``CommandLineTool``.
+The selected definition and the sub-steps it references within the ``$graph`` (if any) are deployed, while other
+definitions of the ``$graph`` are ignored. Steps that reference an already deployed :term:`Process` using
+a :term:`URI` (instead of a definition within the ``$graph``) remain as references to that :term:`Process`.
 
 .. code-block:: http
 

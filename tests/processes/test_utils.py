@@ -493,7 +493,7 @@ class TestMultipartDeployment:
     branches that are difficult to reach through integration tests.
     """
 
-    @pytest.mark.parametrize("content,request_obj,expected,should_raise", [
+    @pytest.mark.parametrize(["content", "request_obj", "expected", "should_raise"], [
         # Test with bytes input
         (b"test content", None, b"test content", False),
         # Test with string input
@@ -1504,7 +1504,7 @@ class TestMultipartDeployment:
         result = select_cwl_graph_workflow(package, "#tool-2")
         assert result["$graph"] == [{"class": "CommandLineTool", "id": "#tool-2"}]
 
-    @pytest.mark.parametrize("package,workflow_id,error_type", [
+    @pytest.mark.parametrize(["package", "workflow_id", "error_type"], [
         (
             {"cwlVersion": "v1.2", "$graph": [{"class": "Workflow", "id": "#main"}]},
             "unknown",
@@ -1530,7 +1530,7 @@ class TestMultipartDeployment:
         assert exc_info.value.json["type"] == error_type
         assert exc_info.value.json["status"] == 400
 
-    @pytest.mark.parametrize("packages,expected_tool_count,expected_workflow", [
+    @pytest.mark.parametrize(["packages", "expected_tool_count", "expected_workflow"], [
         ([{"class": "Workflow", "id": "test-workflow"}], 0, "workflow"),
         ([{"class": "CommandLineTool", "id": "test-tool"}], 1, None),
         ([{"class": "ExpressionTool", "id": "test-expr"}], 1, None),
@@ -1753,7 +1753,7 @@ class TestMultipartDeployment:
             assert exc_info.value.json is not None
             assert "Failed to parse multipart content" in exc_info.value.json.get("title", "")
 
-    @pytest.mark.parametrize("content_type,expected", [
+    @pytest.mark.parametrize(["content_type", "expected"], [
         ("multipart/related; boundary=----Boundary; start=workflow-main", "workflow-main"),
         ('multipart/related; boundary=----Boundary; start="workflow-main"', "workflow-main"),
         ("multipart/related; boundary=----Boundary; start=<workflow-main>", "workflow-main"),
@@ -1819,7 +1819,7 @@ class TestMultipartDeployment:
         result = _extract_multipart_profile(part)
         assert result == expected
 
-    @pytest.mark.parametrize("content,content_type,should_parse", [
+    @pytest.mark.parametrize(["content", "content_type", "should_parse"], [
         (json.dumps({"cwlVersion": "v1.2", "class": "CommandLineTool", "id": "test-tool"}),
          ContentType.APP_CWL_JSON, True),
         ("{ not valid json", ContentType.APP_JSON, False),

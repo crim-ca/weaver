@@ -7753,11 +7753,10 @@ class DeployBodyMultipart(Deploy):
 
 
 class DeployQuery(FormatQuery):
-    w = ExtendedSchemaNode(
-        String(),
+    w = AnyIdentifier(
         missing=drop,
         description=(
-            "Identifier of the CWL workflow to deploy when the CWL contains multiple definitions ($graph). "
+            "Identifier of the CWL workflow to deploy when the CWL contains multiple definitions (`$graph`). "
             "The selected workflow and the sub-steps it references within the CWL are deployed. "
             "Not supported with multipart requests."
         ),

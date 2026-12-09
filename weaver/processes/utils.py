@@ -1461,9 +1461,14 @@ def deploy_process_from_payload(  # pylint: disable=R1260,too-complex
         raise HTTPBadRequest(json={
             "type": sd.OGC_API_PROC_PART1_EXC_INVALID_PARAMETER_URI,
             "title": "Unsupported workflow selection.",
-            "detail": "Query parameter 'w' cannot be combined with a multipart deployment request.",
+            "detail": (
+                "Query parameter 'w' cannot be combined with a multipart deployment request. "
+                "The desired parts to deploy should instead be provided directly "
+                "rather than relying on a selection via 'w'."
+            ),
             "status": HTTPBadRequest.code,
-            "cause": {"in": "query", "name": "w", "Content-Type": c_type_full},
+            "cause": {"in": "query", "name": "w"},
+            "value": workflow_id,
         })
 
     # use deepcopy of to remove any circular dependencies before writing to mongodb or any updates to the payload

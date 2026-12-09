@@ -14,10 +14,10 @@ Changes:
 --------
 - Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
   error responses with a JSON body matching the problem details structure.
-- Add support for the ``w`` query parameter of ``POST /processes`` to select a single workflow to deploy from a `CWL`
-  ``$graph`` containing multiple definitions. The selected `Workflow` and the sub-steps it references within the
-  ``$graph`` are deployed, while steps referring to processes outside the ``$graph`` (e.g.: already deployed)
-  remain as references. An empty ``w`` value, a ``w`` value that cannot be located in the ``$graph``, or ``w``
+- Add support for the ``w`` query parameter of ``POST /processes`` to select a single process (e.g.: `Workflow` or
+  `CommandLineTool`) to deploy from a `CWL` ``$graph`` containing multiple definitions. The selected definition and
+  the sub-steps it references within the ``$graph`` are deployed, while steps referencing an already deployed
+  process using a `URI` remain as references. An empty ``w`` value, a ``w`` value that cannot be located in the ``$graph``, or ``w``
   provided with a `CWL` that has no ``$graph`` to select from, are reported with ``400 Bad Request``
   (with exception type ``workflow-not-found`` for the latter two). The ``w`` parameter cannot be combined with
   a ``multipart`` deployment request (resolves `#739 <https://github.com/crim-ca/weaver/issues/739>`_).

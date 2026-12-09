@@ -2656,6 +2656,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
                                    headers=headers, only_local=True)
         assert resp.status_code == 201, f"Unexpected response: {resp.status_code}: {resp.json}"
         assert resp.json["processSummary"]["id"] == "w-main"
+        # The unused tool should not be deployed and should return 404 when accessed.
         self.get_process_description("w-used-tool", schema=ProcessSchema.OLD)
         resp = self.app.get("/processes/w-unused-tool", headers=self.json_headers, expect_errors=True)
         assert resp.status_code == 404
