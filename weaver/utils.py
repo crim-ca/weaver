@@ -1653,6 +1653,7 @@ def make_link_header(
     type=None,      # type: Optional[str]  # noqa
     title=None,     # type: Optional[str]
     charset=None,   # type: Optional[str]
+    anchor=None,    # type: Optional[str]
     **kwargs,       # type: Optional[str]
 ):                  # type: (...) -> str
     """
@@ -1670,11 +1671,11 @@ def make_link_header(
         but its value is required to form a valid ``Link`` header.
     """
     # Ensure that params are constructed in LINK_ATTR_ORDER
-    params = {}  # type: Dict[str, Optional[str]]
+    params = {}  # type: Dict[str, Any]
     if isinstance(href, dict):
         target = href.get("href")
         for key in LINK_ATTR_ORDER:
-            params[key] = href.get(key, None)
+            params[key] = href.get(key)
         for key, val in href.items():
             if key != "href" and key not in LINK_ATTR_ORDER:
                 params[key] = val
@@ -1687,6 +1688,8 @@ def make_link_header(
         params["rel"] = rel
     if not params["rel"]:
         raise ValueError(f"Missing required 'rel' parameter to form a valid 'Link' header for [{target}].")
+    if anchor:
+        params["anchor"] = anchor
     if type:
         params["type"] = type
     if charset:
