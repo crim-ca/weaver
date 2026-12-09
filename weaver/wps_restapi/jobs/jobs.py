@@ -504,12 +504,19 @@ def get_job_status(request):
     else:
         job_body = job.json(request)
 
+    # Get PROV-AQ link header/tag if any
+    prov_link = job.prov_link()
+
     # adjust response contents according to rendering
     # provide 'job' object directly for HTML templating to allow extra operations dynamically
     if ContentType.APP_JSON in content_type:
         resp = HTTPOk(json=job_body, headers=headers, content_type=content_type)
-    request.response.headers.add("Link", make_link_header(job.prov_link()))
+        if prov_link is not None:
+            resp.headers.add("Link", make_link_header(prov_link))
         return apply_head_response(request, resp)
+    if prov_link is not None:
+        request.response.headers.add("Link", make_link_header(prov_link))
+    job_box = Box(**job_body, job=job, prov_link=prov_link, box_intact_types=[Job])
     if request.method == "HEAD":
         if media_type == ContentType.TEXT_HTML:
             renderer = "weaver.wps_restapi:templates/responses/job_status.mako"
@@ -803,7 +810,9 @@ def get_job_outputs(request):
     outputs.update({"links": job.links(request, self_link="outputs")})
     outputs = sd.JobOutputsBody().deserialize(outputs)
     resp = HTTPOk(json=outputs)
-    resp.headers.add("Link", make_link_header(job.prov_link()))
+    prov_link = job.prov_link()
+    if prov_link is not None:
+        resp.headers.add("Link", make_link_header(prov_link))
     return apply_head_response(request, resp)
 
 
@@ -943,7 +952,9 @@ def get_job_results(request):
     """
     job = get_job(request)
     resp = get_job_results_response(job, container=request)
-    resp.headers.add("Link", make_link_header(job.prov_link()))
+    prov_link = job.prov_link()
+    if prov_link is not None:
+        resp.headers.add("Link", make_link_header(prov_link))
     return apply_head_response(request, resp)
 
 

@@ -16,6 +16,9 @@
           rel="stylesheet" type="text/css" media="all" />
     <link href="${request.static_url('weaver.wps_restapi:templates/static/favicon.ico', _app_url=weaver.wps_restapi_url)}"
           rel="icon" type="image/x-icon" />
+    % if prov_link:
+    <link rel="${prov_link['rel']}" href="${prov_link['href']}"/>
+    % endif
     <script type="text/javascript" src="https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
     <!--
     Requirements for rendering JSON contents.

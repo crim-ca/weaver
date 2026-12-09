@@ -3720,9 +3720,10 @@ class WpsRestApiJobsTest(JobUtils):
             assert len(ogc_profiles) == 1, "Job status with OGC type should have the corresponding Link profile header."
         else:
             assert not job_profiles, "Job status with non-OGC type did not expect any well-defined Link profile header."
-        # PROV-AQ link should be present for all formats
-        prov_links = [link for link in job_links if sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI in link]
-        assert prov_links
+        # PROV-AQ link should be present for all formats on success
+        if job.status == Status.SUCCESSFUL:
+            prov_links = [link for link in job_links if sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI in link]
+            assert prov_links
 
     def test_job_status_xml_gone(self):
         # this test considers that jobs are not created by actual execution
@@ -3740,6 +3741,9 @@ class WpsRestApiJobsTest(JobUtils):
         body = resp.text
         assert body.startswith("<!DOCTYPE html>")
 
+        head = resp.html.find("head")
+        assert head.find("link", rel=sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI)
+
         rows = resp.html.find_all("tr")
         row_status = [row.text.strip() for row in rows if "Status" in row.text]
         assert row_status and row_status[0].endswith(Status.SUCCESSFUL)
@@ -3754,6 +3758,10 @@ class WpsRestApiJobsTest(JobUtils):
         results_divs = list(resp.html.find("h3", id="results").find_next_siblings("div"))
         results_scripts = list(results_divs[-1].find("script"))
         assert "fetch_job_results" in results_scripts[-1]
+
+        prov_divs = list(resp.html.find("h3", id="provenance").find_next_siblings("div"))
+        prov_scripts = list(prov_divs[-1].find("script"))
+        assert "fetch_job_prov" in prov_scripts[-1]
 
     def test_job_head_same_headers_as_get(self):
         job = self.make_job(
@@ -3813,6 +3821,10 @@ class WpsRestApiJobsTest(JobUtils):
         results_divs = list(resp.html.find("h3", id="results").find_next_siblings("div"))
         results_scripts = results_divs[-1].find("script")
         assert not results_scripts, "When job failed, unavailable results causes no fetching button on the HTML page."
+
+        prov_divs = list(resp.html.find("h3", id="provenance").find_next_siblings("div"))
+        prov_scripts = prov_divs[-1].find("script")
+        assert not prov_scripts, "When job failed, unavailable provenance causes no fetching button on the HTML page."
 
     def test_job_results_with_digest_multibase(self):
         """

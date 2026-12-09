@@ -499,8 +499,11 @@ def get_job_status_wps_xml_response(job, request):
     headers = {
         "Content-Type": f"{ContentType.APP_XML}; profile={JobStatusProfileSchema.WPS}",
         "Content-Schema": schema,
-        "Link": make_link_header(job.prov_link()),
     }
+    prov_link = job.prov_link()
+    if prov_link is not None:
+        headers["Link"] = make_link_header(prov_link)
+
     wps_status_file = get_wps_local_status_location(
         job.status_location or job.status_url(request),
         container=request,

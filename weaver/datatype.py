@@ -1654,23 +1654,31 @@ class Job(Base, LoggerHandler):
         return data, content_type
 
     def prov_link(self, container=None):
-        # type (Optional[AnySettingsContainer]) -> Link:
+        # type (Optional[AnySettingsContainer]) -> Optional[Link]:
         """
-        Obtains the PROV-AQ link for provenance data for a :term:`Job`.
+        Obtains the PROV-AQ link for provenance data for a :term:`Job`, if any.
+
+        This is separate from other job links, as it is not returned in the same place,
+        but rather through the HTTP headers and an HTML ``<link>`` element.
 
         :param container: object that helps retrieve instance details, namely the host URL.
 
         :seealso:
           - `Provenance Access and Query: Resource accessed by HTTP
            <https://www.w3.org/TR/prov-aq/#resource-accessed-by-http>`_
+
         """
-        settings = get_settings(container)
-        job_url = self.job_url(settings)
-        return {
-            "href": f"{job_url}/prov",
-            "rel": sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI,
-            "anchor": job_url
-        }
+        if self.status in JOB_STATUS_CATEGORIES[StatusCategory.FINISHED]:
+            job_status = map_status(self.status)
+            if job_status == Status.SUCCESSFUL:
+                settings = get_settings(container)
+                job_url = self.job_url(settings)
+                return {
+                    "href": f"{job_url}/prov",
+                    "rel": sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI,
+                    "anchor": job_url
+                }
+        return None
 
     def links(self, container=None, self_link=None):
         # type: (Optional[AnySettingsContainer], Optional[str]) -> List[Link]
