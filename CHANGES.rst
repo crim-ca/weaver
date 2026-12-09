@@ -15,6 +15,9 @@ Changes:
 - Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
   error responses with a JSON body matching the problem details structure.
 - Add explicit ``profile`` and ``anchor`` parameters to ``make_link_header``.
+- Add ``has_provenance`` link headers to job status and results endpoints (relates to `#639
+  <https://github.com/opengeospatial/ogcapi-processes/issues/639>`_, resolves `#1082
+  <https://github.com/crim-ca/weaver/issues/1082>`_)
 
 Fixes:
 ------

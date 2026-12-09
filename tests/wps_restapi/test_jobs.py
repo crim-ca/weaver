@@ -3720,6 +3720,9 @@ class WpsRestApiJobsTest(JobUtils):
             assert len(ogc_profiles) == 1, "Job status with OGC type should have the corresponding Link profile header."
         else:
             assert not job_profiles, "Job status with non-OGC type did not expect any well-defined Link profile header."
+        # PROV-AQ link should be present for all formats
+        prov_links = [link for link in job_links if sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI in link]
+        assert prov_links
 
     def test_job_status_xml_gone(self):
         # this test considers that jobs are not created by actual execution

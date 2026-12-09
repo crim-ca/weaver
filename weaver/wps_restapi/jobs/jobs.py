@@ -477,7 +477,10 @@ def get_job_status(request):
     # adjust response contents according to rendering
     # provide 'job' object directly for HTML templating to allow extra operations dynamically
     if ContentType.APP_JSON in content_type:
-        return HTTPOk(json=job_body, headers=headers, content_type=content_type)
+        resp = HTTPOk(json=job_body, headers=headers, content_type=content_type)
+        resp.headers.add("Link", make_link_header(job.prov_link()))
+        return resp
+    request.response.headers.add("Link", make_link_header(job.prov_link()))
     return Box(**job_body, job=job, box_intact_types=[Job])
 
 
@@ -743,7 +746,9 @@ def get_job_outputs(request):
     outputs = {"outputs": results}  # type: JSON
     outputs.update({"links": job.links(request, self_link="outputs")})
     outputs = sd.JobOutputsBody().deserialize(outputs)
-    return HTTPOk(json=outputs)
+    resp = HTTPOk(json=outputs)
+    resp.headers.add("Link", make_link_header(job.prov_link()))
+    return resp
 
 
 @sd.provider_result_value_service.get(
@@ -829,7 +834,6 @@ def get_job_output(request):
         })
 
     resp = resolve_result_single(job, result, output_id, accept, headers=headers, settings=settings)
-    resp.headers.add("Link", make_link_header(sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI, rel="profile"))
     return resp
 
 
@@ -862,6 +866,7 @@ def get_job_results(request):
     """
     job = get_job(request)
     resp = get_job_results_response(job, container=request)
+    resp.headers.add("Link", make_link_header(job.prov_link()))
     return resp
 
 

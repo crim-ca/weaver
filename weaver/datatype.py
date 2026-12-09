@@ -1653,6 +1653,25 @@ class Job(Base, LoggerHandler):
             data = OutputFormat.convert(data, to=OutputFormat.YAML)
         return data, content_type
 
+    def prov_link(self, container=None):
+        # type (Optional[AnySettingsContainer]) -> Link:
+        """
+        Obtains the PROV-AQ link for provenance data for a :term:`Job`.
+
+        :param container: object that helps retrieve instance details, namely the host URL.
+
+        :seealso:
+          - `Provenance Access and Query: Resource accessed by HTTP
+           <https://www.w3.org/TR/prov-aq/#resource-accessed-by-http>`_
+        """
+        settings = get_settings(container)
+        job_url = self.job_url(settings)
+        return {
+            "href": f"{job_url}/prov",
+            "rel": sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI,
+            "anchor": job_url
+        }
+
     def links(self, container=None, self_link=None):
         # type: (Optional[AnySettingsContainer], Optional[str]) -> List[Link]
         """
