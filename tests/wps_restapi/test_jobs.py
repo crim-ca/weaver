@@ -1688,7 +1688,7 @@ class WpsRestApiJobsTest(JobUtils):
             (410, job_dismissed, "JobDismissed", "result-not-available", None, {"status": Status.DISMISSED}),
         ]:
             for what in ["outputs", "results"]:
-                path = sd.job_service.path.format(job_id=job.id) + f"/{what}"
+                path = f"{sd.job_service.path.format(job_id=job.id)}/{what}"
                 case = (
                     f"Failed using (Path: {path}, Status: {job.status}, Code: {code}, Job: {job}, "
                     f"Title: {title}, Error: {error_type}, Cause: {cause})"
