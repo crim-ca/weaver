@@ -244,13 +244,17 @@ class JobCollection(object):
         # Delay this dependency to avoid the datatype -> collections -> wps_package import cycle.
         from weaver.processes.wps_package import get_application_requirement, mask_process_inputs
 
-        inputs = mask_process_inputs(self.package, deepcopy(job.inputs or []))
+        job_inputs = job.inputs or []
+        inputs = mask_process_inputs(self.package, job_inputs)
         requirement = get_application_requirement(
             self.package, search=CWL_REQUIREMENT_APP_DOCKER, validate=False, required=False
         ) if isinstance(self.package, dict) else {}
         self.software = get_software_versions(requirement.get("dockerPull"))
         if process is not None and isinstance(self.package, dict) and process.version:
             self.software[process.id] = str(process.version)
+        # List-to-mapping conversion removes input IDs and may extend nested value lists.
+        if isinstance(inputs, list) and inputs is job_inputs:
+            inputs = deepcopy(inputs)
         self.inputs = convert_input_values_schema(inputs, JobInputsOutputsSchema.OGC)
         self.input_values = [
             (in_id, in_item)
@@ -526,7 +530,7 @@ class JobCollection(object):
         .. seealso::
             `STAC Processing Extension <https://github.com/stac-extensions/processing>`_
         """
-        props = deepcopy(self.processing_properties)
+        props = self.processing_properties.copy()
         if output_ids:
             output_ids = output_ids if isinstance(output_ids, list) else [output_ids]
             lineage = props["processing:lineage"]
@@ -662,7 +666,8 @@ class JobCollection(object):
         """
         rel_path = os.path.join(os.path.dirname(self.job.result_path()), self.job.collection_dir_name())
         rel_path = f"{rel_path}/{path}".replace(os.sep, "/")
-        return f"{self.out_url}/{quote(rel_path, safe='/')}"
+        rel_path = quote(rel_path, safe="/")
+        return f"{self.out_url}/{rel_path}"
 
     def make_reference_asset(self, item, title, output_id=None):
         # type: (JSON, str, Optional[str]) -> JSON
@@ -735,11 +740,12 @@ class JobCollection(object):
             if item is None and isinstance(result, list) and len(result) != self.item_count:
                 continue
             if isinstance(item, dict) and "href" not in item and self.is_geospatial_result(output_id, [item]):
-                path = f"assets/items/{self.job.id}-{item_index}/{quote(str(output_id), safe='')}.json"
+                key = quote(str(output_id), safe="")
+                path = f"assets/items/{self.job.id}-{item_index}/{key}.json"
                 out_def = self.output_definition(output_id)
                 fmt = self.output_format(output_id, item)
                 profile = fmt.get("profile") if isinstance(fmt, dict) else None
-                assets[quote(str(output_id), safe="")] = self.make_document_asset(
+                assets[key] = self.make_document_asset(
                     path, item, out_def.get("title") or output_id,
                     self.output_media_type(output_id, item) or ContentType.APP_GEOJSON,
                     profile=profile, output_id=output_id
@@ -796,12 +802,14 @@ class JobCollection(object):
             if not isinstance(result, list) or len(result) == self.item_count:
                 continue
             out_def = self.output_definition(output_id)
+            output_key = quote(str(output_id), safe="")
+            title = out_def.get("title") or output_id
             for index, item in enumerate(result):
-                key = f"output-{quote(str(output_id), safe='')}-{index}"
+                key = f"output-{output_key}-{index}"
                 if isinstance(item, dict) and ("href" in item or "reference" in item):
-                    assets[key] = self.make_reference_asset(item, out_def.get("title") or output_id, output_id)
+                    assets[key] = self.make_reference_asset(item, title, output_id)
                 else:
-                    path = f"assets/outputs/{quote(str(output_id), safe='')}-{index}.json"
+                    path = f"assets/outputs/{output_key}-{index}.json"
                     value = get_any_value(item) if isinstance(item, dict) else item
                     if value is None and isinstance(item, dict):
                         value = item
@@ -812,7 +820,7 @@ class JobCollection(object):
                     fmt = self.output_format(output_id, item)
                     profile = fmt.get("profile") if isinstance(fmt, dict) else None
                     assets[key] = self.make_document_asset(
-                        path, value, f"{out_def.get('title') or output_id} [{index}]",
+                        path, value, f"{title} [{index}]",
                         media_type, profile=profile, output_id=output_id
                     )
         return assets
@@ -903,14 +911,13 @@ class JobCollection(object):
             make_link_json(self.collection_url, "parent", "Job results collection.", ContentType.APP_JSON),
             make_link_json(self.collection_url, "collection", "Job results collection.", ContentType.APP_JSON),
         ]
-        links.extend(
-            make_link_json(
-                f"{self.job_url}/results/{quote(output_id, safe='')}", "alternate",
+        for output_id in output_ids:
+            output_key = quote(output_id, safe="")
+            links.append(make_link_json(
+                f"{self.job_url}/results/{output_key}", "alternate",
                 f"Job result of output [{output_id}].", ContentType.APP_JSON
-            )
-            for output_id in output_ids
-        )
-        links.extend(deepcopy(self.links))
+            ))
+        links.extend(self.links)
         return {
             "type": "Feature",
             "stac_version": STAC_VERSION,
@@ -983,7 +990,7 @@ class JobCollection(object):
             "roles": ["processor", "host"],
             "url": self.weaver_url or self.out_url,
         }  # type: JSON
-        provider.update(deepcopy(self.processing_properties))
+        provider.update(self.processing_properties)
         expression = self.processing_expression
         if expression:
             provider["processing:expression"] = expression
@@ -1006,7 +1013,7 @@ class JobCollection(object):
                            ContentType.APP_GEOJSON, id=item_id)
             for item_id in self.items
         )
-        links.extend(deepcopy(self.links))
+        links.extend(self.links)
         description = (process.description if process is not None else None) or ""
         description = f"Results of Job [{self.job.id}] from Process [{proc_title}]. {description}".strip()
         app_props = self.application_properties
@@ -1094,16 +1101,22 @@ class JobCollection(object):
         staging = collection_api_url(self.settings, staging=True)
         coll_url = f"{staging}/collections"
         collection = self.collection
-        self.delete()
         self.write_asset_documents()
-        items_url = f"{coll_url}/{quote(str(self.job.id), safe='')}/items"
+        job_id = quote(str(self.job.id), safe="")
+        items_url = f"{coll_url}/{job_id}/items"
         for url, document in [(coll_url, collection), *[(items_url, item) for item in self.items.values()]]:
-            response = request_extra(
-                "POST", url, json=document, settings=self.settings, cache_enabled=False,
-                headers={"Content-Type": ContentType.APP_JSON, "Accept": ContentType.APP_JSON},
-            )
-            if response.status_code >= 400:
-                raise IOError(f"STAC API request [POST {url}] failed with status [{response.status_code}].")
+            for method in ["POST", "PUT"]:
+                response = request_extra(
+                    method, url, json=document, settings=self.settings, cache_enabled=False,
+                    headers={"Content-Type": ContentType.APP_JSON, "Accept": ContentType.APP_JSON},
+                )
+                if method == "POST" and response.status_code == 409:
+                    document_id = quote(str(document["id"]), safe="")
+                    url = f"{url}/{document_id}"
+                    continue
+                if response.status_code >= 400:
+                    raise IOError(f"STAC API request [{method} {url}] failed with status [{response.status_code}].")
+                break
         marker = os.path.join(self.collection_dir, STAC_API_MARKER)
         self.write_json(marker, {"href": self.collection_url})
         return marker
@@ -1117,7 +1130,8 @@ class JobCollection(object):
             return
         if collection_api_url(self.settings):
             staging = collection_api_url(self.settings, staging=True)
-            url = f"{staging}/collections/{quote(str(self.job.id), safe='')}"
+            job_id = quote(str(self.job.id), safe="")
+            url = f"{staging}/collections/{job_id}"
             try:
                 response = request_extra("DELETE", url, settings=self.settings, cache_enabled=False)
                 if response.status_code >= 400 and response.status_code != 404:
