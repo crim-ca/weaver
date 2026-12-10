@@ -1095,6 +1095,7 @@ class JobCollection(object):
         Publishes the :term:`Collection` and :term:`Items <Item>` to the :term:`STAC` API instead of static files.
 
         :returns: Local publication marker path, or ``None`` if API publication is not configured or enabled.
+        :raises IOError: If the API rejects publication, including conflicting definitions.
         """
         if not collection_enabled(self.settings) or not collection_api_url(self.settings):
             return None
@@ -1105,18 +1106,12 @@ class JobCollection(object):
         job_id = quote(str(self.job.id), safe="")
         items_url = f"{coll_url}/{job_id}/items"
         for url, document in [(coll_url, collection), *[(items_url, item) for item in self.items.values()]]:
-            for method in ["POST", "PUT"]:
-                response = request_extra(
-                    method, url, json=document, settings=self.settings, cache_enabled=False,
-                    headers={"Content-Type": ContentType.APP_JSON, "Accept": ContentType.APP_JSON},
-                )
-                if method == "POST" and response.status_code == 409:
-                    document_id = quote(str(document["id"]), safe="")
-                    url = f"{url}/{document_id}"
-                    continue
-                if response.status_code >= 400:
-                    raise IOError(f"STAC API request [{method} {url}] failed with status [{response.status_code}].")
-                break
+            response = request_extra(
+                "POST", url, json=document, settings=self.settings, cache_enabled=False,
+                headers={"Content-Type": ContentType.APP_JSON, "Accept": ContentType.APP_JSON},
+            )
+            if response.status_code >= 400:
+                raise IOError(f"STAC API request [POST {url}] failed with status [{response.status_code}].")
         marker = os.path.join(self.collection_dir, STAC_API_MARKER)
         self.write_json(marker, {"href": self.collection_url})
         return marker

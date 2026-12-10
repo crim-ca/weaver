@@ -3347,10 +3347,9 @@ instead of being written as static documents.
 If a staging URL is configured, it is used for publishing requests. A public URL (or the staging URL otherwise)
 is used for links, metadata, and the redirect `Location` of the :term:`Collection` response.
 
-Publishing does not delete existing :term:`Collection` or :term:`Item` definitions.
-When a ``POST`` request returns ``HTTP 409``, `Weaver` updates the corresponding definition using ``PUT``.
-The configured API must support these updates to regenerate an existing publication.
-Failed requests are reported without deleting the previous publication. Updates across documents are not atomic.
+Publishing does not replace or delete existing :term:`Collection` or :term:`Item` definitions.
+Conflicts (``HTTP 409``) and other errors are reported as publication failures without automatically retrying
+or modifying the previous publication. Publication across documents is not atomic.
 
 After a successful publish, the :term:`Collection` and :term:`Item` documents are not retained locally.
 A local ``.stac-api`` marker file in the ``{JOB_UUID}-collection/`` directory records that they were

@@ -279,6 +279,8 @@ class TestSTACCollection:
             collection = JobCollection(self.make_job(), settings, {})
             with mock.patch("weaver.collections.stac.request_extra", side_effect=RuntimeError("unavailable")):
                 collection.delete()
+                with pytest.raises(RuntimeError, match="unavailable"):
+                    collection.post()
             response = mock.Mock(status_code=500)
             with mock.patch("weaver.collections.stac.request_extra", return_value=response):
                 with pytest.raises(IOError, match="status \\[500\\]"):
@@ -404,9 +406,10 @@ class TestSTACCollection:
     @pytest.mark.collection
     @pytest.mark.parametrize(["failure_index"], [[0], [1]])
     @pytest.mark.parametrize(["published"], [[False], [True]])
-    def test_collection_post_failure_does_not_mark_published(self, failure_index, published):
+    @pytest.mark.parametrize(["status"], [[400], [409], [500]])
+    def test_collection_post_failure_does_not_mark_published(self, failure_index, published, status):
         """
-        Tests that failed publication does not advertise success or remove a previous publication.
+        Tests that publication errors are raised without retrying, advertising success or removing prior publication.
         """
         with tempfile.TemporaryDirectory() as tmp:
             settings = self.make_settings(tmp, **{"weaver.job_collection_stac_api_public_url": "https://public/stac"})
@@ -415,54 +418,16 @@ class TestSTACCollection:
             if published:
                 collection.write_json(marker, {"href": collection.collection_url})
             responses = [mock.Mock(status_code=201), mock.Mock(status_code=201)]
-            responses[failure_index] = mock.Mock(status_code=500)
+            responses[failure_index] = mock.Mock(status_code=status)
             with mock.patch("weaver.collections.stac.request_extra", side_effect=responses) as request:
-                with pytest.raises(IOError, match="status \\[500\\]"):
+                with pytest.raises(IOError, match=f"POST .*status \\[{status}\\]"):
                     collection.post()
             assert all(call.args[0] == "POST" for call in request.call_args_list)
+            assert request.call_count == failure_index + 1
             assert collection.job.collection_exists(settings) is published
             if published:
                 with open(marker, encoding="utf-8") as file:
                     assert json.load(file) == {"href": collection.collection_url}
-
-    @pytest.mark.collection
-    @pytest.mark.parametrize(
-        ["statuses", "methods", "failure"],
-        [
-            ([201, 201], ["POST", "POST"], None),
-            ([409, 200, 201], ["POST", "PUT", "POST"], None),
-            ([201, 409, 204], ["POST", "POST", "PUT"], None),
-            ([409, 200, 409, 204], ["POST", "PUT", "POST", "PUT"], None),
-            ([409, 500], ["POST", "PUT"], 500),
-            ([201, 409, 405], ["POST", "POST", "PUT"], 405),
-        ],
-    )
-    def test_collection_post_updates_conflicting_definitions(self, statuses, methods, failure):
-        """
-        Tests that conflicting collections and items are updated without deleting existing definitions.
-        """
-        with tempfile.TemporaryDirectory() as tmp:
-            settings = self.make_settings(tmp, **{
-                "weaver.job_collection_stac_api_public_url": "https://public/stac",
-                "weaver.job_collection_stac_api_staging_url": "http://staging/stac",
-            })
-            collection = JobCollection(self.make_job(), settings, {"out": {"value": 3}})
-            responses = [mock.Mock(status_code=status) for status in statuses]
-            with mock.patch("weaver.collections.stac.request_extra", side_effect=responses) as request:
-                if failure:
-                    with pytest.raises(IOError, match=f"PUT .*status \\[{failure}\\]"):
-                        collection.post()
-                else:
-                    assert collection.post() is not None
-            assert [call.args[0] for call in request.call_args_list] == methods
-            for index, call in enumerate(request.call_args_list):
-                assert call.args[1].startswith("http://staging/stac/collections")
-                if call.args[0] == "PUT":
-                    previous = request.call_args_list[index - 1]
-                    document_id = previous.kwargs["json"]["id"]
-                    assert call.args[1] == f"{previous.args[1]}/{document_id}"
-                    assert call.kwargs["json"] == previous.kwargs["json"]
-            assert collection.job.collection_exists(settings) is (failure is None)
 
     @pytest.mark.collection
     def test_collection_generation_failure_is_ignored(self):
