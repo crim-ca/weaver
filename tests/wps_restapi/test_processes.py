@@ -216,7 +216,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         Tests [OGC API Processes Part 5] that process-listing headers advertise supported methods and vary dimensions.
         """
         response = self.app.options("/processes")
-        assert response.status_code == 204
+        assert response.status_code == 200
         assert response.headers["Allow"] == "GET, POST, OPTIONS"
         assert "QUERY" not in response.headers["Allow"]
         assert "Accept-Query" not in response.headers
@@ -224,6 +224,43 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert response.headers["Vary"] == "Accept, Prefer"
         listing = self.app.get("/processes", headers=self.json_headers)
         assert listing.headers["Vary"] == "Accept, Prefer"
+
+    @pytest.mark.oap_part2
+    def test_options_process_mutable(self):
+        """
+        Tests [OGC API Common Part 5] that mutable process OPTIONS advertises all CRUD methods and ``Accept-Patch``.
+
+        .. seealso::
+            - ``/req/create-replace-delete/options-op``
+            - ``/req/create-replace-delete/options-response``
+            - ``/req/update/options-accept-patch``
+        """
+        response = self.app.options(f"/processes/{self.process_public.identifier}")
+        assert response.status_code == 200
+        allowed = set(response.headers["Allow"].split(", "))
+        assert allowed == {"GET", "PUT", "PATCH", "DELETE", "OPTIONS"}
+        assert response.headers["Accept-Patch"] == ContentType.APP_JSON
+        assert "Accept-Post" not in response.headers
+        assert response.headers["Vary"] == "Accept, Prefer"
+
+    @pytest.mark.oap_part2
+    def test_options_process_immutable(self):
+        """
+        Tests [OGC API Common Part 5] that immutable process OPTIONS only advertises read operations.
+        """
+        process = self.process_store.fetch_by_id(self.process_public.identifier)
+        process["type"] = ProcessType.BUILTIN
+        self.process_store.save_process(process, overwrite=True)
+
+        response = self.app.options(f"/processes/{self.process_public.identifier}")
+        assert response.status_code == 200
+        assert set(response.headers["Allow"].split(", ")) == {"GET", "OPTIONS"}
+        assert "Accept-Patch" not in response.headers
+
+    @pytest.mark.oap_part2
+    def test_options_process_not_found(self):
+        response = self.app.options("/processes/does-not-exist", expect_errors=True)
+        assert response.status_code == 404
 
     def get_process_deploy_template(self, process_id=None, cwl=None, schema=ProcessSchema.OLD):
         # type: (Optional[str], Optional[CWL], ProcessSchemaType) -> JSON

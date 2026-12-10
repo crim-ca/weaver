@@ -18,8 +18,10 @@ Changes:
   permissions and conformance class URIs with the reorganized definitions
   and add the inherited `OGC API - Common - Part 5 <https://docs.ogc.org/DRAFTS/20-002r2.html>`_ definitions,
   leaving unsupported ones commented as pending
-  (``OPTIONS`` details pending `#1165 <https://github.com/crim-ca/weaver/issues/1165>`_)
   (relates to `opengeospatial/ogcapi-processes#640 <https://github.com/opengeospatial/ogcapi-processes/pull/640>`_).
+- Add ``OPTIONS`` operation on ``/processes/{processId}`` with ``Allow`` and ``Accept-Patch`` headers
+  (resolves `#1165 <https://github.com/crim-ca/weaver/issues/1165>`_) and employ HTTP status ``200`` instead of ``204``
+  for ``OPTIONS`` responses on ``/processes`` as required by Common Part 5.
 
 Fixes:
 ------

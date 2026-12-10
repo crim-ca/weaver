@@ -202,6 +202,35 @@ class GenericApiRoutesTestCase(WpsConfigBase):
         operation = resp.json["paths"][sd.processes_service.path]["options"]
         assert set(operation["tags"]) == {sd.TAG_PROCESSES, sd.TAG_GETCAPABILITIES, sd.TAG_DEPLOY}
 
+    @pytest.mark.oap_part2
+    def test_openapi_includes_process_options(self):
+        """
+        Tests [OGC API Common Part 5] that the process OPTIONS operation is included in OpenAPI.
+        """
+        resp = self.app.get(sd.openapi_json_service.path, headers=self.json_headers)
+        assert resp.status_code == 200
+        operation = resp.json["paths"][sd.process_service.path]["options"]
+        assert set(operation["tags"]) == {sd.TAG_PROCESSES, sd.TAG_DESCRIBEPROCESS, sd.TAG_DEPLOY}
+
+    @pytest.mark.oap_part2
+    def test_conformance_common_part5_options(self):
+        """
+        Tests [OGC API Common Part 5] that conformance of implemented ``OPTIONS`` requirements is advertised.
+        """
+        resp = self.app.get(sd.api_conformance_service.path, params={"category": "all"}, headers=self.json_headers)
+        assert resp.status_code == 200
+        conformance = set(resp.json["conformsTo"])
+        base = "http://www.opengis.net/spec/ogcapi-common-5/1.0"
+        for ref in [
+            "/conf/create-replace-delete/options",
+            "/conf/update/options",
+            "/req/create-replace-delete/options-op",
+            "/req/create-replace-delete/options-response",
+            "/req/create-replace-delete/options-accept-post",
+            "/req/update/options-accept-patch",
+        ]:
+            assert f"{base}{ref}" in conformance
+
     def test_openapi_jobs_create_description(self):
         """
         Ensure the correct docstring is picked up by multiple service decorators across view functions.
