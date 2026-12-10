@@ -17,10 +17,12 @@ Changes:
 - Add support for the ``w`` query parameter of ``POST /processes`` to select a single process (e.g.: `Workflow` or
   `CommandLineTool`) to deploy from a `CWL` ``$graph`` containing multiple definitions. The selected definition and
   the sub-steps it references within the ``$graph`` are deployed, while steps referencing an already deployed
-  process using a `URI` remain as references. An empty ``w`` value, a ``w`` value that cannot be located in the ``$graph``, or ``w``
-  provided with a `CWL` that has no ``$graph`` to select from, are reported with ``400 Bad Request``
-  (with exception type ``workflow-not-found`` for the latter two). The ``w`` parameter cannot be combined with
-  a ``multipart`` deployment request (resolves `#739 <https://github.com/crim-ca/weaver/issues/739>`_).
+  process using a `URI` remain as references. A `Workflow` with nested inline definitions providing an ``id`` is
+  handled as the equivalent ``$graph``. An empty ``w`` value, a ``w`` value that cannot be located in the
+  ``$graph``, or ``w`` provided with a `CWL` that has no ``$graph`` (or nested definitions) to select from,
+  are reported with ``400 Bad Request`` (with exception type ``workflow-not-found`` for the latter two).
+  The ``w`` parameter cannot be combined with a ``multipart`` deployment request
+  (resolves `#739 <https://github.com/crim-ca/weaver/issues/739>`_).
 - Add the ``/req/cwl/deploy-w-param`` and ``/req/cwl/deploy-exception-workflow-not-found`` conformance classes of
   `OGC API - Processes - Part 2` to the ``/conformance`` response
   (resolves `#739 <https://github.com/crim-ca/weaver/issues/739>`_).

@@ -378,15 +378,48 @@ def _iter_cwl_step_runs(cwl):
             yield from _iter_cwl_step_runs(run)
 
 
+def _collect_cwl_inline_runs(cwl, nested):
+    # type: (CWL, List[CWL]) -> None
+    """
+    Extract inline step ``run`` definitions that provide an ``id``, replacing them in-place by their reference.
+    """
+    steps = cwl.get("steps") or {}
+    for step in steps.values() if isinstance(steps, dict) else steps:
+        run = step.get("run") if isinstance(step, dict) else None
+        run_id = get_any_id(run) if isinstance(run, dict) else None
+        if run_id:
+            _collect_cwl_inline_runs(run, nested)
+            nested.append(run)
+            step["run"] = run_id
+
+
+def flatten_cwl_inline_runs(package):
+    # type: (CWL) -> CWL
+    """
+    Convert a :term:`CWL` ``Workflow`` with nested inline definitions into the equivalent ``$graph`` form.
+
+    Only nested definitions that provide an ``id`` are extracted, since they are otherwise not selectable.
+    The package is returned as is if there is nothing to extract.
+    """
+    document = deepcopy(package)
+    nested = []  # type: List[CWL]
+    _collect_cwl_inline_runs(document, nested)
+    if not nested:
+        return package
+    base = {key: document.pop(key) for key in ("cwlVersion", "$namespaces", "$schemas") if key in document}
+    return {**base, "$graph": [document, *nested]}
+
+
 def select_cwl_graph_workflow(package, workflow_id):
     # type: (CWL, str) -> CWL
     """
     Select a specific process from a :term:`CWL` ``$graph`` along with the sub-steps it references.
 
+    A ``Workflow`` with nested inline definitions that provide an ``id`` is handled as the equivalent ``$graph``.
     Steps referencing processes that are not part of the ``$graph`` (e.g.: previously deployed processes)
     are left as is, without attempting to resolve them.
 
-    :param package: :term:`CWL` document with a ``$graph``.
+    :param package: :term:`CWL` document with a ``$graph``, or a ``Workflow`` with nested definitions.
     :param workflow_id: Identifier of the process within the ``$graph``, with or without ``#`` prefix.
     :returns: :term:`CWL` document with a ``$graph`` reduced to the selected process and its referenced sub-steps.
     :raises HTTPBadRequest: If the identifier is empty, or cannot be located in the :term:`CWL` ``$graph``.
@@ -404,12 +437,18 @@ def select_cwl_graph_workflow(package, workflow_id):
             "cause": {"in": "query", "name": "w"},
         })
 
+    if "$graph" not in package and package.get("class") == "Workflow":
+        package = flatten_cwl_inline_runs(package)
+
     graph = package.get("$graph")
     if not isinstance(graph, list):
         raise HTTPBadRequest(json={
             "type": sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI,
             "title": "Workflow not found.",
-            "detail": "Query parameter 'w' requires a CWL with a '$graph' of multiple definitions to select from.",
+            "detail": (
+                "Query parameter 'w' requires a CWL with a '$graph' of multiple definitions, "
+                "or a Workflow with nested definitions that provide an 'id', to select from."
+            ),
             "status": HTTPBadRequest.code,
             "cause": {"in": "query", "name": "w", "class": package.get("class")},
             "value": workflow_id,

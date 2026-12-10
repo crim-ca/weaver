@@ -2691,6 +2691,37 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert resp.status_code == 400, f"Unexpected response: {resp.status_code}: {resp.json}"
         assert resp.json["type"] == sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI
 
+    def test_deploy_process_CWL_select_workflow_param_nested_workflow(self):
+        """
+        Test the ``w`` query parameter can select a Workflow nested inline within a step ``run`` definition.
+        """
+        tool = self.make_graph_with_unused_tool()["$graph"][0]
+        tool.update({"id": "w-nested-tool"})
+        inner = {
+            "class": "Workflow",
+            "id": "w-nested-inner",
+            "inputs": {"message": "string"},
+            "outputs": {"result": {"type": "File", "outputSource": "tool_step/output"}},
+            "steps": {"tool_step": {"run": tool, "in": {"message": "message"}, "out": ["output"]}},
+        }
+        cwl = {
+            "cwlVersion": "v1.2",
+            "class": "Workflow",
+            "id": "w-nested-outer",
+            "requirements": {"SubworkflowFeatureRequirement": {}},
+            "inputs": {"message": "string"},
+            "outputs": {"result": {"type": "File", "outputSource": "inner_step/result"}},
+            "steps": {"inner_step": {"run": inner, "in": {"message": "message"}, "out": ["result"]}},
+        }
+        headers = {"Content-Type": ContentType.APP_CWL_JSON}
+        resp = mocked_sub_requests(self.app, "post", "/processes?w=w-nested-inner", data=cwl,
+                                   headers=headers, only_local=True)
+        assert resp.status_code == 201, f"Unexpected response: {resp.status_code}: {resp.json}"
+        assert resp.json["processSummary"]["id"] == "w-nested-inner"
+        self.get_process_description("w-nested-tool", schema=ProcessSchema.OLD)
+        resp = self.app.get("/processes/w-nested-outer", headers=self.json_headers, expect_errors=True)
+        assert resp.status_code == 404
+
     def test_deploy_process_multipart_select_workflow_param(self):
         """
         Test the ``w`` query parameter is rejected when combined with a multipart request.
