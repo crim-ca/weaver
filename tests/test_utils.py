@@ -2744,13 +2744,13 @@ def test_make_link_header():
         make_link_header("https://example.com/test", type="text/plain")
     # First argument as a dictionary missing href
     with pytest.raises(ValueError):
-        make_link_header(dict(foobar="https://example.com/test", rel="test"))
+        make_link_header({"foobar": "https://example.com/test", "rel": "test"})
     # Argument form
     link = make_link_header("https://example.com/test", type="text/plain", rel="test")
     assert link == "<https://example.com/test>; rel=\"test\"; type=\"text/plain\""
     # Dictionary form
-    link = make_link_header(dict(href="https://example.com/test",
-                                 type="text/plain", rel="test"))
+    link = make_link_header({"href": "https://example.com/test",
+                             "type": "text/plain", "rel": "test"})
     assert link == "<https://example.com/test>; rel=\"test\"; type=\"text/plain\""
     # Extension attributes
     link = make_link_header({"href": "https://example.com/test",
