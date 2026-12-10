@@ -4,6 +4,7 @@ Unit tests for utility methods of :mod:`weaver.processes.execute`.
 For more in-depth execution tests, see ``tests.functional``.
 """
 import base64
+import contextlib
 import dataclasses
 import json
 import urllib.parse
@@ -21,16 +22,103 @@ from weaver.execute import ExecuteMode, ExecuteResponse
 from weaver.formats import ContentEncoding, ContentType
 from weaver.processes.constants import WPS_BOUNDINGBOX_DATA, WPS_COMPLEX_DATA, WPS_LITERAL, WPS_CategoryType
 from weaver.processes.execution import (
+    execute_process,
+    parse_kvp_bbox_value,
     parse_kvp_inputs_outputs,
     parse_wps_inputs,
     submit_job_from_kvp,
     validate_job_accept_profile
 )
+from weaver.status import Status
 from weaver.wps_restapi.swagger_definitions import OGC_API_PROC_BBOX_CRS, OGC_API_PROC_FORMAT_STAC_URI
 
 if TYPE_CHECKING:
     from weaver.processes.convert import OWS_Input_Type
     from weaver.typedefs import JSON
+
+
+@pytest.mark.parametrize(["value"], [["1,2,3"], ["1,a,3,4"], ["1,2,3,4,5"]])
+def test_parse_kvp_bbox_invalid(value):
+    """
+    Tests that malformed KVP bounding boxes report the expected coordinate requirements.
+    """
+    with pytest.raises(ValueError, match="Expected 4 or 6 comma-separated numeric coordinates"):
+        parse_kvp_bbox_value(value)
+
+
+@pytest.mark.parametrize(
+    ["response", "failure"],
+    [
+        (ExecuteResponse.COLLECTION, False),
+        (ExecuteResponse.COLLECTION, True),
+        (ExecuteResponse.LANDING_PAGE, False),
+        (ExecuteResponse.DOCUMENT, False),
+    ],
+)
+def test_execute_process_collection_generation_outcome(response, failure):
+    """
+    Tests that completed jobs generate requested collections without failing when collection publication fails.
+    """
+    job = Job(task_id=str(uuid.uuid4()), process="test", execution_response=response)
+    settings = {"weaver.url": "https://example.com", "weaver.wps_output_url": "https://example.com/outputs"}
+    store = mock.Mock()
+    store.fetch_by_id.return_value = job
+    store.update_job.side_effect = lambda updated: updated
+    database = mock.Mock()
+    database.get_store.return_value = store
+    execution = mock.Mock(
+        statusLocation="https://example.com/status.xml",
+        statusMessage="Complete",
+        request="",
+        response="",
+        percentCompleted=100,
+        processOutputs=[],
+    )
+    execution.isNotComplete.return_value = False
+    execution.isComplete.return_value = True
+    execution.isSucceeded.return_value = True
+    execution.getStatus.return_value = Status.SUCCEEDED
+    worker = mock.Mock()
+    worker.execute_job.return_value = execution
+    replacements = {
+        "get_registry": mock.Mock(),
+        "get_settings": settings,
+        "get_db": database,
+        "get_celery_process": mock.Mock(),
+        "load_pywps_config": None,
+        "notify_job_subscribers": None,
+        "fetch_wps_process": mock.Mock(identifier="test", processOutputs=[]),
+        "parse_wps_inputs": [],
+        "get_pywps_service": worker,
+        "get_wps_local_status_location": execution.statusLocation,
+        "check_wps_status": execution,
+        "make_results_relative": [],
+        "map_locations": None,
+        "collect_statistics": None,
+    }
+    with contextlib.ExitStack() as stack:
+        for name, value in replacements.items():
+            stack.enter_context(mock.patch(f"weaver.processes.execution.{name}", return_value=value))
+        stack.enter_context(mock.patch("weaver.processes.execution.wps_package.retrieve_package_job_log"))
+        stack.enter_context(mock.patch.object(Job, "cleanup"))
+        warning = stack.enter_context(mock.patch("weaver.processes.execution.LOGGER.warning"))
+        generate = stack.enter_context(mock.patch(
+            "weaver.processes.execution.save_job_collection",
+            side_effect=IOError("STAC publication failed") if failure else None,
+        ))
+        execute_process.push_request(id=str(uuid.uuid4()))
+        try:
+            assert execute_process.run(job.id, "https://example.com/wps") == Status.SUCCESSFUL
+        finally:
+            execute_process.pop_request()
+    if response == ExecuteResponse.DOCUMENT:
+        generate.assert_not_called()
+    else:
+        generate.assert_called_once_with(job, settings)
+    if failure:
+        warning.assert_called_once()
+        assert "Ignoring failure to generate collection" in warning.call_args[0][0]
+    assert job.finished is not None
 
 
 @dataclasses.dataclass

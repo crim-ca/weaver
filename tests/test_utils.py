@@ -72,6 +72,7 @@ from weaver.utils import (
     find_datetimes,
     get_any_value,
     get_base_url,
+    get_coordinates_bbox,
     get_path_kvp,
     get_request_args,
     get_request_options,
@@ -82,6 +83,7 @@ from weaver.utils import (
     get_secure_path,
     get_ssl_verify_option,
     get_url_without_query,
+    get_value_bbox,
     is_crs_wgs84,
     is_valid_url,
     localize_datetime,
@@ -2850,6 +2852,9 @@ def test_parse_bbox_values(bbox, sizes, expected):
         ([True, 2, 3, 4], None),
         ([-181, 2, 3, 4], None),
         ([1, 4, 3, 2], None),
+        ([1, 2, 3, 91], None),
+        ([1, 2, 3, float("nan")], None),
+        ([1, 2, 3, float("inf")], None),
         ("1,2,3,4", None),
     ],
 )
@@ -2877,6 +2882,9 @@ def test_merge_bbox():
         ({"properties": {"name": ogc_def.OGC_DEF_CRS_EPSG4326_URN}}, True),
         ("EPSG:3857", False),
         ("https://example.com/CRS84", False),
+        ({"properties": {"name": "EPSG:3857"}}, False),
+        ({"uri": 4326}, False),
+        (4326, False),
     ],
 )
 def test_is_crs_wgs84(crs, expected):
@@ -2915,3 +2923,69 @@ def test_find_datetimes():
         "2024-01-01T00:00:00.000000Z",
         "2024-01-03T00:00:00.000000Z",
     ]
+
+
+def test_find_datetimes_ignores_excessive_nesting():
+    """
+    Tests that nested date-time discovery stops at its supported recursion depth.
+    """
+    value = "2024-01-02T00:00:00Z"
+    for _ in range(10):
+        value = [value]
+    assert find_datetimes(value) == []
+
+
+@pytest.mark.parametrize(
+    ["value", "expected"],
+    [
+        (None, None),
+        ("2024-01-02T03:04:05Z", "2024-01-02T03:04:05Z"),
+        (datetime(2024, 1, 2, 3, 4, 5), "2024-01-02T03:04:05.000000Z"),
+    ],
+)
+def test_to_rfc3339_nullable_and_naive_datetime(value, expected):
+    """
+    Tests that datetime serialization preserves supplied strings and assumes UTC for naive datetimes.
+    """
+    assert to_rfc3339(value) == expected
+
+
+def test_get_value_bbox_nested_geojson_and_invalid_coordinates():
+    """
+    Tests bbox extraction from nested GeoJSON and rejection of unsupported or invalid coordinates.
+    """
+    geojson = {
+        "type": "FeatureCollection",
+        "features": [
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [1, 2]}, "properties": {}},
+            {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[-3, 4], [5, -6]]},
+             "properties": {}},
+        ],
+    }
+    assert get_value_bbox(geojson) == [-3.0, -6.0, 5.0, 4.0]
+    assert get_value_bbox({"value": {"bbox": [0, 1, 2, 3]}}) == [0.0, 1.0, 2.0, 3.0]
+    assert get_value_bbox({"bbox": [0, 1, 2, 3], "crs": "EPSG:3857"}) is None
+    assert get_coordinates_bbox([[], ["invalid"], [[True, 1], [1, 2]]]) == [1.0, 2.0, 1.0, 2.0]
+
+
+@pytest.mark.parametrize(
+    ["value", "expected"],
+    [
+        ({"type": "GeometryCollection", "geometries": [
+            {"type": "Point", "coordinates": [-1, 2]}, {"type": "Point", "coordinates": [3, 4]},
+        ]}, [-1.0, 2.0, 3.0, 4.0]),
+        ([{"bbox": [-1, 2, 3, 4]}, None], [-1.0, 2.0, 3.0, 4.0]),
+        ({"type": "Point", "bbox": [1, 2, 3], "coordinates": [3, 4]}, [3.0, 4.0, 3.0, 4.0]),
+        ({"type": "Feature", "geometry": None}, None),
+        ({"type": "Point", "coordinates": [1]}, None),
+        ({"type": "Point", "coordinates": [181, 0]}, None),
+        ({"type": "FeatureCollection", "features": []}, None),
+        ({"type": "GeometryCollection", "geometries": []}, None),
+        ({"type": "unknown"}, None),
+    ],
+)
+def test_get_value_bbox_geojson_variants(value, expected):
+    """
+    Tests extraction and validation of geometry collections, missing geometries and fallback coordinates.
+    """
+    assert get_value_bbox(value) == expected

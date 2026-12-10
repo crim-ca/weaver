@@ -16,10 +16,16 @@ from weaver.collections.stac import (
     STAC_EXT_FILE,
     STAC_EXT_PROCESSING,
     STAC_EXT_VCS,
+    STAC_MAX_PARSE_SIZE,
     AmbiguousCollectionItems,
     JobCollection,
     generate_job_collection,
+    get_collection_api_path,
+    get_file_bbox,
     get_item_path,
+    get_package_entrypoint,
+    get_package_source_urls,
+    get_software_versions,
     load_json_file
 )
 from weaver.collections.utils import collection_api_url, collection_enabled
@@ -30,6 +36,7 @@ from weaver.provenance import ProvenanceFormat, ProvenancePathType
 from weaver.status import Status
 from weaver.utils import compute_file_checksum, compute_file_digest_multibase
 from weaver.wps_restapi import swagger_definitions as sd
+from weaver.wps_restapi.jobs.utils import save_job_collection
 
 if TYPE_CHECKING:
     from typing import Dict, Optional, Tuple
@@ -132,6 +139,386 @@ class TestSTACCollection:
             assert result_link["rel"] == "alternate"
             assert result_link["href"] == job.collection_url(settings)
             assert result_link["profile"] == status_link[0]["profile"]
+            disabled = self.make_settings(tmp, **{"weaver.job_collection": "false"})
+            assert job.collection_links(disabled, "results") == []
+
+    @pytest.mark.collection
+    @pytest.mark.parametrize(
+        ["path", "expected"],
+        [
+            (None, ""),
+            (STAC_COLLECTION_FILE, ""),
+            ("items/index.json", "/items"),
+            ("items/item%20id.json", "/items/item%20id"),
+            ("assets/results.json", "/assets/results.json"),
+        ],
+    )
+    def test_collection_api_path(self, path, expected):
+        """
+        Tests conversion of static collection document paths into equivalent STAC API paths.
+        """
+        assert get_collection_api_path(path) == expected
+
+    @pytest.mark.collection
+    def test_package_metadata_fallbacks(self):
+        """
+        Tests package metadata extraction for untagged container images and varied repository declarations.
+        """
+        assert get_software_versions("registry.example:5000/image") == {
+            "registry.example:5000/image": "latest",
+        }
+        assert get_package_entrypoint(None) is None
+        assert get_package_entrypoint({"baseCommand": ["python", "-m", "app"]}) == "python -m app"
+        assert get_package_source_urls({
+            "schema:codeRepository": [{"@id": "https://example.com/src"}, {"id": "https://example.com/src"}],
+            "s:codeRepository": "https://example.com/other",
+            "notRepository": "https://example.com/ignored",
+        }) == ["https://example.com/src", "https://example.com/other"]
+
+    @pytest.mark.collection
+    def test_file_metadata_invalid_json_and_tiff(self, tmp_path):
+        """
+        Tests that unsupported, oversized, malformed JSON and unreadable TIFF files yield no metadata.
+        """
+        invalid_json = tmp_path / "invalid.json"
+        invalid_json.write_text("{", encoding="utf-8")
+        oversized_json = tmp_path / "large.json"
+        oversized_json.write_bytes(b" " * (STAC_MAX_PARSE_SIZE + 1))
+        invalid_tiff = tmp_path / "invalid.tif"
+        invalid_tiff.write_bytes(b"not a tiff")
+        assert load_json_file(str(invalid_json), ContentType.APP_JSON) is None
+        assert load_json_file(str(oversized_json), ContentType.APP_JSON) is None
+        assert load_json_file(str(invalid_json), ContentType.TEXT_PLAIN) is None
+        with mock.patch("weaver.collections.stac.Tiff", side_effect=OSError("bad TIFF")):
+            assert get_file_bbox(str(invalid_tiff), ContentType.IMAGE_TIFF) is None
+
+    @pytest.mark.collection
+    def test_result_local_path_and_missing_result_extent(self):
+        """
+        Tests mapping of local result URLs and skipping results that are not locally available.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job = self.make_job()
+            results = self.make_results(settings, job)
+            collection = JobCollection(job, settings, results)
+            local_path = os.path.join(tmp, str(job.id), "out", "result.txt")
+            assert collection.result_local_path(results["out"]["href"]) == local_path
+            assert collection.result_local_path(f"file://{local_path}") == local_path
+            assert collection.result_local_path(None) is None
+            assert collection.result_local_path("https://example.com/remote.json") is None
+            assert collection.get_result_extent({"href": "https://example.com/remote.json"}) == (None, [])
+
+    @pytest.mark.collection
+    def test_local_geojson_result_extent_and_asset_metadata(self):
+        """
+        Tests geometry and datetime discovery from a local GeoJSON result and its default output format metadata.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job = self.make_job()
+            out_dir = os.path.join(tmp, str(job.id), "out")
+            os.makedirs(out_dir)
+            geojson = {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [12, 34]},
+                "properties": {"datetime": "2024-01-02T03:04:05Z"},
+            }
+            with open(os.path.join(out_dir, "feature.json"), mode="w", encoding="utf-8") as file:
+                json.dump(geojson, file)
+            results = {
+                "geo": {
+                    "href": f"https://localhost/wpsoutputs/{job.id}/out/feature.json",
+                    "type": ContentType.APP_GEOJSON,
+                },
+            }
+            process = Process(
+                id=job.process,
+                package={},
+                outputs=[{
+                    "id": "geo",
+                    "title": "Spatial output",
+                    "description": "A point feature.",
+                    "formats": [{
+                        "mediaType": ContentType.APP_GEOJSON,
+                        "profile": "https://example.com/profile",
+                        "default": True,
+                    }],
+                }],
+            )
+            collection = JobCollection(job, settings, results, process)
+            collection.resolve_extents()
+            bbox, times = collection.get_result_extent(results["geo"])
+            assert bbox == [12.0, 34.0, 12.0, 34.0]
+            assert len(times) == 1 and times[0].year == 2024
+            assets, values = collection.make_assets(0)
+            assert values == {}
+            assert assets["geo"]["type"] == ContentType.APP_GEOJSON
+            assert assets["geo"]["profile"] == "https://example.com/profile"
+            assert assets["geo"]["title"] == "Spatial output"
+
+    @pytest.mark.collection
+    def test_collection_write_failure_cleans_temporary_document(self, tmp_path):
+        """
+        Tests that a failed atomic JSON write removes its temporary file and preserves the error.
+        """
+        path = tmp_path / "nested" / "collection.json"
+        with mock.patch("weaver.collections.stac.json.dump", side_effect=OSError("disk full")):
+            with pytest.raises(OSError, match="disk full"):
+                JobCollection.write_json(str(path), {})
+        assert list(path.parent.iterdir()) == []
+
+    @pytest.mark.collection
+    def test_stac_api_request_error_and_delete_failure(self):
+        """
+        Tests that failed STAC API writes are surfaced while cleanup failures remain best-effort.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            collection = JobCollection(self.make_job(), self.make_settings(tmp), {})
+            with mock.patch("weaver.collections.stac.request_extra", side_effect=RuntimeError("unavailable")):
+                collection.delete_api("https://stac.example.com")
+            response = mock.Mock(status_code=500)
+            with mock.patch("weaver.collections.stac.request_extra", return_value=response):
+                with pytest.raises(IOError, match="status \\[500\\]"):
+                    collection.request_api("POST", "https://stac.example.com/collections", {})
+
+    @pytest.mark.collection
+    def test_collection_generation_failure_is_ignored(self):
+        """
+        Tests that collection generation failures do not affect a completed job.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job = self.make_job()
+            results = self.make_results(settings, job)
+            with mock.patch.object(JobCollection, "write", side_effect=OSError("disk full")):
+                assert generate_job_collection(job, settings, results) is None
+
+    @pytest.mark.collection
+    def test_collection_generation_without_process_metadata(self):
+        """
+        Tests that missing process metadata does not prevent generation of a job collection.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job = self.make_job()
+            with mock.patch("weaver.wps_restapi.jobs.utils.get_results", return_value=({}, None)):
+                with mock.patch(
+                    "weaver.wps_restapi.jobs.utils.get_db",
+                    side_effect=RuntimeError("database unavailable"),
+                ):
+                    with mock.patch(
+                        "weaver.wps_restapi.jobs.utils.generate_job_collection",
+                        return_value="generated",
+                    ) as generate:
+                        assert save_job_collection(job, settings) == "generated"
+            generate.assert_called_once()
+
+    @pytest.mark.collection
+    @pytest.mark.parametrize(
+        ["output", "result", "expected"],
+        [
+            ({}, {"format": {"mediaType": ContentType.TEXT_PLAIN}}, ContentType.TEXT_PLAIN),
+            ({"format": {"mediaType": ContentType.TEXT_PLAIN}}, {}, ContentType.TEXT_PLAIN),
+            ({"formats": [{"mediaType": ContentType.APP_JSON}]}, {}, ContentType.APP_JSON),
+            ({}, {"format": {"mediaType": ContentType.APP_GEOJSON}}, ContentType.APP_GEOJSON),
+            ({"mediaType": ContentType.IMAGE_TIFF}, {}, ContentType.IMAGE_TIFF),
+        ],
+    )
+    def test_output_format_fallbacks(self, output, result, expected):
+        """
+        Tests resolution of asset media types from result formats and process output declarations.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            job = self.make_job()
+            process = Process(id=job.process, package={}, outputs=[{"id": "out", **output}])
+            collection = JobCollection(job, self.make_settings(tmp), {}, process)
+            assert collection.output_media_type("out", result) == expected
+            assert collection.output_format("out", result).get("mediaType") == (
+                expected if "mediaType" not in output else None
+            )
+
+    @pytest.mark.collection
+    def test_geospatial_detection_scalar_and_nonspatial_json(self):
+        """
+        Tests that literal scalars and generic JSON files do not establish spatial itemization.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job, results = self.make_job_with_files(settings, {"data": ("metadata.json", '{"sample": 3}')})
+            results["data"]["type"] = ContentType.APP_JSON
+            collection = JobCollection(job, settings, results)
+            assert not collection.is_geospatial_result("data", 3)
+            assert not collection.is_geospatial_result("data", [results["data"]])
+
+    @pytest.mark.collection
+    def test_file_bbox_geotiff(self):
+        """
+        Tests discovery of georeferenced TIFF result bounds without JSON metadata.
+        """
+        path = os.path.join(os.path.dirname(__file__), "..", "resources", "transform", "wildfires.tif")
+        assert get_file_bbox(path, ContentType.IMAGE_TIFF) == pytest.approx(
+            [-121.54833984375, 39.85839843749999, -120.9287109375, 40.31103515624999]
+        )
+
+    @pytest.mark.collection
+    def test_processing_parameters_omit_missing_values(self):
+        """
+        Tests that unnamed and null execution inputs do not produce expression parameters.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            collection = JobCollection(self.make_job(), self.make_settings(tmp), {})
+            collection.inputs = {"": {"value": 1}, "empty": {}, "null": None, "data": {"value": 3}}
+            assert collection.make_processing_parameters() == {"data": 3}
+
+    @pytest.mark.collection
+    def test_provenance_asset_unmapped_location(self):
+        """
+        Tests that provenance files without a public output mapping are not advertised as assets.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            collection = JobCollection(self.make_job(), self.make_settings(tmp), {})
+            with mock.patch("weaver.collections.stac.os.path.isfile", return_value=True):
+                with mock.patch("weaver.collections.stac.map_wps_output_location", return_value=None):
+                    assert collection.make_provenance_asset() is None
+
+    @pytest.mark.collection
+    @pytest.mark.parametrize(
+        ["filename", "local_path"],
+        [["raster.tif", "raster.tif"], ["raster:invalid.tif", None]],
+    )
+    def test_reference_asset_tiff_header_and_local_path(self, filename, local_path):
+        """
+        Tests TIFF byte-order metadata and omission of local filenames incompatible with the File extension.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job = self.make_job()
+            directory = os.path.join(tmp, str(job.id))
+            os.makedirs(directory)
+            path = os.path.join(directory, filename)
+            with open(path, mode="wb") as file:
+                file.write(b"II*\x00")
+            collection = JobCollection(job, settings, {})
+            asset = collection.make_reference_asset({"href": f"file://{path}"}, "Raster")
+            assert asset["file:byte_order"] == "little-endian"
+            assert asset.get("file:local_path") == local_path
+            assert asset["file:size"] == 4
+
+    @pytest.mark.collection
+    def test_empty_results_collection(self):
+        """
+        Tests generation of a collection without output assets when a job has no results.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job = self.make_job()
+            path = generate_job_collection(job, settings, {})
+            with open(path, encoding="utf-8") as file:
+                collection = json.load(file)
+            assert collection["assets"] == {}
+            assert collection["summaries"] == {"weaver:outputs": []}
+
+    @pytest.mark.collection
+    @pytest.mark.parametrize(["media_type"], [[None], [ContentType.APP_GEOJSON]])
+    def test_unaligned_geojson_and_generic_json_assets(self, media_type):
+        """
+        Tests default GeoJSON and JSON media types for collection-level outputs not aligned with item arrays.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job = self.make_job()
+            results = {
+                "aligned": [{"type": "Point", "coordinates": [1, 2]}],
+                "matching": [1],
+                "other_matching": ["sample"],
+                "unaligned": [
+                    {"type": "Point", "coordinates": [3, 4]},
+                    {"type": "Point", "coordinates": [5, 6]},
+                ],
+                "metadata": [{"custom": 1}, {"custom": 2}],
+            }
+            process = Process(id=job.process, package={}, outputs=[{
+                "id": "unaligned", "formats": [{"mediaType": media_type}] if media_type else [],
+            }])
+            collection = JobCollection(job, settings, results, process)
+            collection.resolve_extents()
+            assets = collection.make_collection_assets()
+            assert collection.item_count == 1
+            assert assets["output-unaligned-0"]["type"] == ContentType.APP_GEOJSON
+            assert assets["output-metadata-0"]["type"] == ContentType.APP_JSON
+            assert collection.asset_documents["assets/outputs/metadata-0.json"] == {"custom": 1}
+
+    @pytest.mark.collection
+    def test_json_file_geospatial_detection(self):
+        """
+        Tests itemization of JSON file arrays using their geometry rather than their generic media type.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job, results = self.make_job_with_files(settings, {
+                "geo": ("point.json", json.dumps({"type": "Point", "coordinates": [1, 2]})),
+            })
+            results["geo"]["type"] = ContentType.APP_JSON
+            collection = JobCollection(job, settings, {"geo": [results["geo"]]})
+            collection.resolve_extents()
+            assert collection.geo_output_ids == ["geo"]
+            assert collection.extents["geo"] == [([1.0, 2.0, 1.0, 2.0], [])]
+
+    @pytest.mark.collection
+    def test_single_datetime_and_output_description(self):
+        """
+        Tests a single result datetime and descriptive output metadata in the generated item.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job = self.make_job()
+            process = Process(id=job.process, package={}, outputs=[{
+                "id": "out", "description": "Output description.", "keywords": ["sample"],
+            }])
+            collection = JobCollection(job, settings, {"out": {"value": "2024-01-02"}}, process)
+            collection.resolve_extents()
+            item = collection.make_item(0)
+            assert item["properties"]["datetime"] == "2024-01-02T00:00:00.000000Z"
+            assert item["properties"]["description"] == "Output description."
+            assert item["properties"]["keywords"] == ["sample"]
+
+    @pytest.mark.collection
+    def test_unaligned_reference_assets_and_literal_objects(self):
+        """
+        Tests collection-level reference assets for unaligned outputs and preservation of literal objects.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job = self.make_job()
+            results = self.make_results(settings, job)
+            outputs = {
+                "geo": [{"type": "Point", "coordinates": [1, 2]}],
+                "files": [results["out"], {"href": "https://example.com/remote.txt"}],
+                "object": {"custom": "metadata"},
+            }
+            collection = JobCollection(job, settings, outputs)
+            collection.resolve_extents()
+            assets = collection.make_collection_assets()
+            assert assets["output-files-0"]["file:size"] == 5
+            assert assets["output-files-1"]["type"] == ContentType.TEXT_PLAIN
+            _, values = collection.make_assets(0)
+            assert values == {"object": {"custom": "metadata"}}
+            item = collection.make_item(0)
+            document = collection.make_collection({item["id"]: item})
+            assert STAC_EXT_FILE in document["stac_extensions"]
+
+    @pytest.mark.collection
+    def test_process_description_failure(self):
+        """
+        Tests that unavailable process descriptions omit the expression without preventing collection generation.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            job = self.make_job()
+            process = Process(id=job.process, package={})
+            collection = JobCollection(job, self.make_settings(tmp), {}, process)
+            with mock.patch.object(Process, "offering", side_effect=RuntimeError("unavailable")):
+                assert collection.make_processing_expression() is None
 
     @pytest.mark.collection
     @pytest.mark.stac

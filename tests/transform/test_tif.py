@@ -3,7 +3,9 @@ import struct
 
 import numpy as np
 import pytest
+import rasterio
 from PIL import Image
+from rasterio.transform import from_origin
 
 from weaver.transform.tiff import Tiff, normalize_band
 
@@ -158,3 +160,24 @@ def test_tiff_bbox():
         assert tiff.get_bbox() == pytest.approx(expected)
     with Tiff(DUBAI_TIF_PATH) as tiff:
         assert tiff.get_bbox() is None, "Raster without CRS must not provide a bounding box."
+
+
+def test_tiff_bbox_projected_crs(tmp_path):
+    """
+    Tests conversion of projected raster bounds into longitude and latitude.
+    """
+    path = tmp_path / "projected.tif"
+    with rasterio.open(
+        path,
+        mode="w",
+        driver="GTiff",
+        height=1,
+        width=1,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:3857",
+        transform=from_origin(0, 1000, 1000, 1000),
+    ) as dataset:
+        dataset.write(np.zeros((1, 1), dtype=np.uint8), 1)
+    with Tiff(str(path)) as tiff:
+        assert tiff.get_bbox() == pytest.approx([0, 0, 1000 / 111319.49, 1000 / 111319.49])
