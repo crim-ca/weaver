@@ -192,6 +192,62 @@ def test_weaver_client_capabilities_accepts_python_filter_and_sortby():
 
 
 @pytest.mark.cli
+@pytest.mark.parametrize(
+    ["values", "expected"],
+    [
+        (None, None),
+        ("one,two", "one,two"),
+        (["one", "two"], "one,two"),
+        (("one", "two"), "one,two"),
+    ],
+)
+def test_weaver_client_joins_query_values(values, expected):
+    """
+    Tests process-list query values are represented as comma-separated strings when needed.
+    """
+    assert WeaverClient._join_query_values(values) == expected
+
+
+@pytest.mark.cli
+def test_weaver_client_joins_query_values_requires_strings():
+    """
+    Tests invalid multi-value process-list query inputs fail explicitly.
+    """
+    with pytest.raises(TypeError, match="must all be strings"):
+        WeaverClient._join_query_values(["one", 2])
+
+
+@pytest.mark.cli
+@pytest.mark.parametrize(
+    ["value", "expected"],
+    [
+        ("status = 'successful'", "status = 'successful'"),
+        ('{"op":"=","args":[{"property":"id"},"example"]}', '{"op": "=", "args": [{"property": "id"}, "example"]}'),
+        ({"op": "=", "args": [{"property": "id"}, "example"]},
+         '{"op": "=", "args": [{"property": "id"}, "example"]}'),
+        ([{"op": "=", "args": [{"property": "id"}, "example"]}],
+         '[{"op": "=", "args": [{"property": "id"}, "example"]}]'),
+    ],
+)
+def test_weaver_client_serializes_filter(value, expected):
+    """
+    Tests text and JSON filters are normalized to their query parameter representations.
+    """
+    client = WeaverClient(url="https://fake.domain.com")
+    assert client._serialize_filter_parameter(value) == expected
+
+
+@pytest.mark.cli
+def test_weaver_client_rejects_invalid_filter_type():
+    """
+    Tests unsupported filter value types return a failed operation result.
+    """
+    result = WeaverClient(url="https://fake.domain.com")._serialize_filter_parameter(123)
+    assert isinstance(result, OperationResult)
+    assert not result.success
+
+
+@pytest.mark.cli
 def test_cli_url_override_by_operation():
     with mock.patch("weaver.cli.WeaverClient._parse_inputs", return_value=OperationResult()):
         client = WeaverClient(url="https://fake.domain.com")

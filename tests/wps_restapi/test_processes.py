@@ -5976,6 +5976,20 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert resp.json["processes"] == [f"test-datetime-{suffix}" for suffix in sorted(expected, reverse=True)]
 
     @pytest.mark.ogc_records
+    def test_get_processes_filter_by_datetime_inverted_interval(self):
+        """
+        Tests that a creation datetime interval with an end before its start is rejected.
+        """
+        resp = self.app.get(
+            "/processes",
+            params=encode_query({"datetime": "2024-01-01T00:00:00Z/2023-01-01T00:00:00Z"}),
+            headers=self.json_headers,
+            expect_errors=True,
+        )
+        assert resp.status_code == 422, resp.text
+        assert resp.json["code"] == "InvalidDateFormat"
+
+    @pytest.mark.ogc_records
     def test_get_processes_query_plus_literal(self):
         """
         Tests that a ``+`` in an unencoded query string is interpreted literally and not as a space.
@@ -6068,6 +6082,9 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         ("text-or", {"filter": "id = 'test-filter-a' OR id = 'test-filter-c'"}, ["a", "c"]),
         ("text-not", {"filter": "NOT (id = 'test-filter-a') AND title LIKE 'Filter%'"}, ["b", "c"]),
         ("text-in", {"filter": "id IN ('test-filter-b', 'test-filter-c')"}, ["b", "c"]),
+        ("text-between", {"filter": "version BETWEEN '1.0.0' AND '2.0.0'"}, ["a", "b"]),
+        ("text-array-in", {"filter": "keywords IN ('cql-search')"}, ["a", "b", "c"]),
+        ("text-not-null", {"filter": "title IS NOT NULL"}, ["a", "b", "c"]),
         ("text-type", {"filter": "type = 'workflow'"}, ["c"]),
         ("temporal", {"filter": "created BEFORE 2021-01-01T00:00:00Z", "filter-lang": "ecql"}, ["a"]),
         ("json", {"filter": json.dumps({"op": "=", "args": [{"property": "id"}, "test-filter-b"]}),
