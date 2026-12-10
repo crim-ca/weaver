@@ -71,9 +71,7 @@ if TYPE_CHECKING:
 
     from pyramid.config import Configurator
 
-    from weaver.typedefs import (
-        AnyResponseType, AnyViewResponse, JSON, PyramidRequest, PyramidResponse
-    )
+    from weaver.typedefs import AnyResponseType, AnyViewResponse, JSON, PyramidRequest, PyramidResponse
 
 LOGGER = get_task_logger(__name__)
 
