@@ -503,6 +503,9 @@ def get_job_status(request):
         job_body["status"] = map_status(job_body["status"], StatusCompliant.PYWPS)
     else:
         job_body = job.json(request)
+        # Profile link should only be present for OGC jobs, so add it here specifically
+        job_body["links"].append({"href": sd.OGC_API_PROC_PROFILE_JOB_DESC_URI,
+                                  "rel": "profile", "title": "Job response profile."})
 
     # adjust response contents according to rendering
     # provide 'job' object directly for HTML templating to allow extra operations dynamically
@@ -511,7 +514,9 @@ def get_job_status(request):
         for link in job.links():
             resp.headers.add("Link", make_link_header(link))
         return apply_head_response(request, resp)
-
+    # The headers created in get_job_status_schema are only used in JSON
+    # responses (why?), so add job links manually here (and in various other
+    # places too)
     for link in job.links():
         request.response.headers.add("Link", make_link_header(link))
     job_box = Box(**job_body, job=job, box_intact_types=[Job])
