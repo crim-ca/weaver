@@ -20,8 +20,7 @@ Changes:
   leaving unsupported ones commented as pending
   (relates to `opengeospatial/ogcapi-processes#640 <https://github.com/opengeospatial/ogcapi-processes/pull/640>`_).
 - Add ``OPTIONS`` operation on ``/processes/{processId}`` with ``Allow`` and ``Accept-Patch`` headers
-  (resolves `#1165 <https://github.com/crim-ca/weaver/issues/1165>`_) and employ HTTP status ``200`` instead of ``204``
-  for ``OPTIONS`` responses on ``/processes`` as required by Common Part 5.
+  (resolves `#1165 <https://github.com/crim-ca/weaver/issues/1165>`_).
 
 Fixes:
 ------

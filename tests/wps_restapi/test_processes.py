@@ -216,7 +216,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         Tests [OGC API Processes Part 5] that process-listing headers advertise supported methods and vary dimensions.
         """
         response = self.app.options("/processes")
-        assert response.status_code == 200
+        assert response.status_code == 204
         assert response.headers["Allow"] == "GET, POST, OPTIONS"
         assert "QUERY" not in response.headers["Allow"]
         assert "Accept-Query" not in response.headers
@@ -236,7 +236,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
             - ``/req/update/options-accept-patch``
         """
         response = self.app.options(f"/processes/{self.process_public.identifier}")
-        assert response.status_code == 200
+        assert response.status_code == 204
         allowed = set(response.headers["Allow"].split(", "))
         assert allowed == {"GET", "PUT", "PATCH", "DELETE", "OPTIONS"}
         assert response.headers["Accept-Patch"] == ContentType.APP_JSON
@@ -253,7 +253,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         self.process_store.save_process(process, overwrite=True)
 
         response = self.app.options(f"/processes/{self.process_public.identifier}")
-        assert response.status_code == 200
+        assert response.status_code == 204
         assert set(response.headers["Allow"].split(", ")) == {"GET", "OPTIONS"}
         assert "Accept-Patch" not in response.headers
 

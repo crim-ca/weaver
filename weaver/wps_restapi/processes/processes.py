@@ -53,11 +53,13 @@ LOGGER = logging.getLogger(__name__)
 
 @sd.processes_service.options(tags=[sd.TAG_PROCESSES, sd.TAG_GETCAPABILITIES, sd.TAG_DEPLOY])
 def options_processes(request):
-    # type: (PyramidRequest) -> HTTPOk
+    # type: (PyramidRequest) -> HTTPNoContent
     """
     Returns the methods supported by the process listing and deployment endpoint.
     """
-    return HTTPOk(headers={
+    # Common Part 5 'options-response' requires 200, but 204 is employed (no body), see ogcapi-features#1137
+    # https://github.com/opengeospatial/ogcapi-features/issues/1137
+    return HTTPNoContent(headers={
         "Allow": "GET, POST, OPTIONS",
         "Accept-Post": ", ".join(sorted(sd.DeployContentTypeAny.validator.choices)),
         "Vary": "Accept, Prefer",
@@ -67,16 +69,18 @@ def options_processes(request):
 @sd.process_service.options(tags=[sd.TAG_PROCESSES, sd.TAG_DESCRIBEPROCESS, sd.TAG_DEPLOY])
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
 def options_local_process(request):
-    # type: (PyramidRequest) -> HTTPOk
+    # type: (PyramidRequest) -> HTTPNoContent
     """
     Returns the methods supported by the process description, replacement, update and removal endpoint.
 
     Immutable processes only allow reading their description.
     """
     process = get_process(request=request)
+    # Common Part 5 'options-response' requires 200, but 204 is employed (no body), see ogcapi-features#1137
+    # https://github.com/opengeospatial/ogcapi-features/issues/1137
     if not process.mutable:
-        return HTTPOk(headers={"Allow": "GET, OPTIONS", "Vary": "Accept, Prefer"})
-    return HTTPOk(headers={
+        return HTTPNoContent(headers={"Allow": "GET, OPTIONS", "Vary": "Accept, Prefer"})
+    return HTTPNoContent(headers={
         "Allow": "GET, PUT, PATCH, DELETE, OPTIONS",
         "Accept-Patch": ContentType.APP_JSON,
         "Vary": "Accept, Prefer",
