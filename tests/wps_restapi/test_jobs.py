@@ -3846,10 +3846,10 @@ class WpsRestApiJobsTest(JobUtils):
             path = service.path.format(job_id=job.id)
             resp_get = self.app.get(path, headers=self.json_headers)
             resp_head = self.app.head(path, headers=self.json_headers)
-            assert resp_get.status_code == 200, path
-            assert resp_head.status_code == 200, path
-            assert not resp_head.body, path
-            assert resp_head.content_type == resp_get.content_type, path
+            assert resp_get.status_code == 200, "GET request for status page failed"
+            assert resp_head.status_code == 200, "HEAD request for status page failed"
+            assert not resp_head.body, "HEAD request returned a body"
+            assert resp_head.content_type == resp_get.content_type
             assert resp_head.headers.get("Content-Length") == resp_get.headers.get("Content-Length"), path
 
     def test_job_status_head_html(self):
@@ -3857,10 +3857,12 @@ class WpsRestApiJobsTest(JobUtils):
         path = sd.job_service.path.format(job_id=job.id)
         resp_get = self.app.get(path, headers=self.html_headers)
         resp_head = self.app.head(path, headers=self.html_headers)
-        assert resp_head.status_code == 200
-        assert not resp_head.body
-        assert resp_head.content_type == ContentType.TEXT_HTML
+        assert resp_head.status_code == 200, "HEAD request for status page failed"
+        assert not resp_head.body, "HEAD request returned a body"
+        assert resp_head.content_type == ContentType.TEXT_HTML, "HTML status page is not HTML"
         assert resp_head.headers.get("Content-Length") == resp_get.headers.get("Content-Length")
+        # HEAD on the HTML status should *also* return Link headers!
+        assert resp_head.headers.get("Link"), "HTML status page has no Link headers"
 
     def test_job_head_not_successful_same_error_as_get(self):
         job = self.job_info[1]

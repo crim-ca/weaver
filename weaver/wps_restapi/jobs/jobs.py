@@ -71,7 +71,9 @@ if TYPE_CHECKING:
 
     from pyramid.config import Configurator
 
-    from weaver.typedefs import AnyResponseType, AnyViewResponse, JSON, PyramidRequest
+    from weaver.typedefs import (
+        AnyResponseType, AnyViewResponse, JSON, PyramidRequest, PyramidResponse
+    )
 
 LOGGER = get_task_logger(__name__)
 
@@ -507,25 +509,25 @@ def get_job_status(request):
         job_body["links"].append({"href": sd.OGC_API_PROC_PROFILE_JOB_DESC_URI,
                                   "rel": "profile", "title": "Job response profile."})
 
+    def _add_link_headers(response, job):
+        # type: (PyramidResponse, Job) -> None
+        for link in job.links():
+            response.headers.add("Link", make_link_header(link))
+
     # adjust response contents according to rendering
     # provide 'job' object directly for HTML templating to allow extra operations dynamically
     if ContentType.APP_JSON in content_type:
-        resp = HTTPOk(json=job_body, headers=headers, content_type=content_type)
-        for link in job.links():
-            resp.headers.add("Link", make_link_header(link))
-        return apply_head_response(request, resp)
-    # The headers created in get_job_status_schema are only used in JSON
-    # responses (why?), so add job links manually here (and in various other
-    # places too)
-    for link in job.links():
-        request.response.headers.add("Link", make_link_header(link))
+        response = HTTPOk(json=job_body, headers=headers, content_type=content_type)
+        _add_link_headers(response, job)
+        return apply_head_response(request, response)
+
     job_box = Box(**job_body, job=job, box_intact_types=[Job])
     if request.method == "HEAD":
-        if media_type == ContentType.TEXT_HTML:
-            renderer = "weaver.wps_restapi:templates/responses/job_status.mako"
-        else:
-            renderer = OutputFormat.JSON
-        return apply_head_response(request, render_to_response(renderer, job_box, request=request))
+        response = render_to_response("weaver.wps_restapi:templates/responses/job_status.mako",
+                                      job_box, request)
+        _add_link_headers(response, job)
+        return apply_head_response(request, response)
+    _add_link_headers(request.response, job)
     return job_box
 
 
@@ -810,7 +812,7 @@ def get_job_outputs(request):
     schema = get_job_io_schema_query(request.params.get("schema"), default=JobInputsOutputsSchema.OGC)
     results, _ = get_results(job, request, schema=schema, link_references=False)
     outputs = {"outputs": results}  # type: JSON
-    outputs.update({"links": job.links(request, self_link="outputs")})
+    outputs["links"] = job.links(request, self_link="outputs")
     outputs = sd.JobOutputsBody().deserialize(outputs)
     resp = HTTPOk(json=outputs)
     for link in job.links():
