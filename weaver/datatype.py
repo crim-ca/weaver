@@ -1653,33 +1653,6 @@ class Job(Base, LoggerHandler):
             data = OutputFormat.convert(data, to=OutputFormat.YAML)
         return data, content_type
 
-    def prov_link(self, container=None):
-        # type (Optional[AnySettingsContainer]) -> Optional[Link]:
-        """
-        Obtains the PROV-AQ link for provenance data for a :term:`Job`, if any.
-
-        This is separate from other job links, as it is not returned in the same place,
-        but rather through the HTTP headers and an HTML ``<link>`` element.
-
-        :param container: object that helps retrieve instance details, namely the host URL.
-
-        :seealso:
-          - `Provenance Access and Query: Resource accessed by HTTP
-           <https://www.w3.org/TR/prov-aq/#resource-accessed-by-http>`_
-
-        """
-        if self.status in JOB_STATUS_CATEGORIES[StatusCategory.FINISHED]:
-            job_status = map_status(self.status)
-            if job_status == Status.SUCCESSFUL:
-                settings = get_settings(container)
-                job_url = self.job_url(settings)
-                return {
-                    "href": f"{job_url}/prov",
-                    "rel": sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI,
-                    "anchor": job_url
-                }
-        return None
-
     def links(self, container=None, self_link=None):
         # type: (Optional[AnySettingsContainer], Optional[str]) -> List[Link]
         """
@@ -1733,8 +1706,11 @@ class Job(Base, LoggerHandler):
                      "title": "Job results of successful process execution (direct output values mapping)."},
                     {"href": f"{job_url}/statistics", "rel": "statistics",  # unofficial
                      "title": "Job statistics collected following process execution."},
-                    {"href": f"{job_url}/prov", "rel": "provenance",  # unofficial
-                     "title": "Job provenance collected following process execution."},
+                    # official (see https://www.w3.org/TR/prov-aq/#resource-accessed-by-http)
+                    {"href": f"{job_url}/prov",
+                     "rel": sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI,
+                     "title": "Job provenance collected following process execution.",
+                     "anchor": job_url},
                 ])
                 job_links.extend([
                     {"href": get_path_kvp(f"{job_url}/prov", f=alt_prov_format),
