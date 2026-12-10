@@ -247,7 +247,7 @@ class TestSTACCollection:
                 }],
             )
             collection = JobCollection(job, settings, results, process)
-            bbox, times = collection.extents["geo"][0]
+            bbox, times = collection.result_extents["geo"][0]
             assert bbox == [12.0, 34.0, 12.0, 34.0]
             assert len(times) == 1 and times[0].year == 2024
             assets, values = collection.item_assets[0]
@@ -320,7 +320,7 @@ class TestSTACCollection:
                     assert collection.collection == first_collection
                     assert collection.items == first_items
                     assert collection.item_collection["features"] == list(first_items.values())
-                    assert collection.reference_datetimes == []
+                    assert collection.input_output_datetimes == []
                     assert collection.item_count == 2
                     assert extent.call_count == resolved_extents
                     offering.assert_called_once()
@@ -596,7 +596,7 @@ class TestSTACCollection:
             results["geo"]["type"] = ContentType.APP_JSON
             collection = JobCollection(job, settings, {"geo": [results["geo"], results["geo"]]})
             assert collection.item_count == 2
-            assert collection.extents["geo"] == [([1.0, 2.0, 1.0, 2.0], [])] * 2
+            assert collection.result_extents["geo"] == [([1.0, 2.0, 1.0, 2.0], [])] * 2
 
     @pytest.mark.collection
     def test_single_datetime_and_output_description(self):

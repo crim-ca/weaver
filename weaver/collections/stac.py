@@ -447,10 +447,10 @@ class JobCollection(object):
         return item_count
 
     @cached_property
-    def extents(self):
+    def result_extents(self):
         # type: () -> Dict[str, List[Tuple[Optional[List[float]], List[datetime]]]]
         """
-        Resolves the spatial and temporal references of every result.
+        Resolves spatial and temporal extents from every :term:`Job` result.
         """
         return {
             out_id: [self.get_result_extent(item) for item in result]
@@ -459,12 +459,12 @@ class JobCollection(object):
         }
 
     @cached_property
-    def reference_datetimes(self):
+    def input_output_datetimes(self):
         # type: () -> List[datetime]
         """
-        Obtains input and output datetimes used as fallback for results without their own temporal references.
+        Obtains datetimes from :term:`Job` inputs and results for items without their own temporal references.
         """
-        times = [dt for extents in self.extents.values() for _, out_times in extents for dt in out_times]
+        times = [dt for extents in self.result_extents.values() for _, out_times in extents for dt in out_times]
         for _, in_val in self.input_values:
             times.extend(find_datetimes(in_val))
         return times
@@ -478,10 +478,10 @@ class JobCollection(object):
             dt
             for output_id, result in self.results.items()
             if not isinstance(result, list) or len(result) == self.item_count
-            for extents in [self.extents[output_id]]
+            for extents in [self.result_extents[output_id]]
             if item_index < len(extents)
             for dt in extents[item_index][1]
-        ] or self.reference_datetimes
+        ] or self.input_output_datetimes
         if not times:
             return {"datetime": self.finished}
         start, end = min(times), max(times)
@@ -858,9 +858,9 @@ class JobCollection(object):
         ]
         assets, values = self.item_assets[item_index]
         bbox = merge_bbox([
-            self.extents[output_id][item_index][0]
+            self.result_extents[output_id][item_index][0]
             for output_id in output_ids
-            if item_index < len(self.extents[output_id])
+            if item_index < len(self.result_extents[output_id])
         ])
         descriptions = [
             self.output_definition(out_id).get("description")
@@ -934,10 +934,10 @@ class JobCollection(object):
         """
         bbox = merge_bbox([
             extent[0]
-            for output_extents in self.extents.values()
+            for output_extents in self.result_extents.values()
             for extent in output_extents
         ]) or STAC_WORLD_BBOX
-        times = list(self.reference_datetimes)  # type: List[datetime]
+        times = list(self.input_output_datetimes)  # type: List[datetime]
         for item in self.items.values():
             for field in ["datetime", "start_datetime", "end_datetime"]:
                 dt = parse_datetime(item["properties"].get(field) or "")
