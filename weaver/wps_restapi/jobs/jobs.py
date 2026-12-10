@@ -63,8 +63,8 @@ from weaver.wps_restapi.jobs.utils import (
     validate_service_process
 )
 from weaver.wps_restapi.providers.utils import get_service
-from weaver.wps_restapi.utils import apply_head_response
 from weaver.wps_restapi.swagger_definitions import datetime_interval_parser
+from weaver.wps_restapi.utils import apply_head_response
 
 if TYPE_CHECKING:
     from typing import Iterable, List
