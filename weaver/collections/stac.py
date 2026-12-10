@@ -26,6 +26,7 @@ import shutil
 import tempfile
 from copy import deepcopy
 from datetime import datetime
+from functools import cached_property
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlparse
 
@@ -222,6 +223,8 @@ def get_file_bbox(file_path, media_type=None):
 class JobCollection(object):
     """
     Builder of the :term:`STAC` :term:`Collection` and :term:`Items <Item>` that represent the results of a :term:`Job`.
+
+    Derived metadata is cached for this builder. Regeneration uses a new instance to resolve updated results.
     """
 
     def __init__(self, job, settings, results, process=None):
@@ -266,11 +269,6 @@ class JobCollection(object):
         self.finished = to_rfc3339(job.finished or now())
         self.started = to_rfc3339(job.started or job.created)
         self.created = to_rfc3339(job.created)
-        self.extents = {}  # type: Dict[str, List[Tuple[Optional[List[float]], List[datetime]]]]
-        self.reference_datetimes = []  # type: List[datetime]
-        self.item_count = 1
-        self.geo_output_ids = []  # type: List[str]
-        self.collection_assets = {}  # type: Dict[str, JSON]
         self.asset_documents = {}  # type: Dict[str, JSON]
 
     def item_url(self, item_id):
@@ -413,8 +411,20 @@ class JobCollection(object):
                 return True
         return False
 
-    def resolve_item_count(self):
-        # type: () -> None
+    @cached_property
+    def geo_output_ids(self):
+        # type: () -> List[str]
+        """
+        Identifies geo-like output arrays that can determine the :term:`Item` count.
+        """
+        return [
+            out_id for out_id, result in self.results.items()
+            if isinstance(result, list) and self.is_geospatial_result(out_id, result)
+        ]
+
+    @cached_property
+    def item_count(self):
+        # type: () -> int
         """
         Resolves a shared :term:`Item` count from geo-like output arrays, rejecting ambiguous cardinalities.
         """
@@ -422,14 +432,9 @@ class JobCollection(object):
             out_id: len(result)
             for out_id, result in self.results.items() if isinstance(result, list)
         }
-        geo_lengths = {
-            out_id: length for out_id, length in array_lengths.items()
-            if self.is_geospatial_result(out_id, self.results[out_id])
-        }
-        self.geo_output_ids = list(geo_lengths)
+        geo_lengths = {out_id: array_lengths[out_id] for out_id in self.geo_output_ids}
         if not geo_lengths:
-            self.item_count = 1
-            return
+            return 1
         length_matches = {
             length: sum(1 for other_length in array_lengths.values() if other_length == length)
             for length in geo_lengths.values()
@@ -442,32 +447,38 @@ class JobCollection(object):
                 "Geo-like output arrays have ambiguous cardinalities and cannot be aligned: "
                 f"{candidates}. Provide output arrays with a unique most-common geo-like length."
             )
-        self.item_count = best_lengths[0]
-        if self.item_count < 1:
+        item_count = best_lengths[0]
+        if item_count < 1:
             candidates = ", ".join(f"{out_id}={length}" for out_id, length in geo_lengths.items())
             raise AmbiguousCollectionItems(
                 f"Geo-like output arrays contain no items: {candidates}."
             )
+        return item_count
 
-    def resolve_extents(self):
-        # type: () -> None
+    @cached_property
+    def extents(self):
+        # type: () -> Dict[str, List[Tuple[Optional[List[float]], List[datetime]]]]
         """
-        Resolves the spatial and temporal references of every result, and those of the :term:`Job` as a whole.
-
-        Datetimes provided by any input or output of the :term:`Job` serve as fallback for results without their own.
+        Resolves the spatial and temporal references of every result.
         """
-        self.resolve_item_count()
-        self.extents = {
+        return {
             out_id: [self.get_result_extent(item) for item in result]
             if isinstance(result, list) else [self.get_result_extent(result)]
             for out_id, result in self.results.items()
         }
+
+    @cached_property
+    def reference_datetimes(self):
+        # type: () -> List[datetime]
+        """
+        Obtains input and output datetimes used as fallback for results without their own temporal references.
+        """
         times = [dt for extents in self.extents.values() for _, out_times in extents for dt in out_times]
         for _, in_val in self.input_values:
             times.extend(find_datetimes(in_val))
-        self.reference_datetimes = times
+        return times
 
-    def make_datetime_properties(self, item_index):
+    def _make_datetime_properties(self, item_index):
         # type: (int) -> JSON
         """
         Generates the :term:`STAC` :term:`Item` temporal properties from the references found, or the :term:`Job` time.
@@ -487,8 +498,9 @@ class JobCollection(object):
             return {"datetime": to_rfc3339(start)}
         return {"datetime": None, "start_datetime": to_rfc3339(start), "end_datetime": to_rfc3339(end)}
 
-    def make_processing_properties(self, output_ids=None):
-        # type: (Optional[Any]) -> JSON
+    @cached_property
+    def processing_properties(self):
+        # type: () -> JSON
         """
         Generates the fields of the :term:`STAC` *Processing* extension.
         """
@@ -498,9 +510,6 @@ class JobCollection(object):
         if provider:
             lineage += f" from Provider [{provider}]"
         lineage += f" executed on [{self.weaver_url or __title__}]."
-        if output_ids:
-            output_ids = output_ids if isinstance(output_ids, list) else [output_ids]
-            lineage = f"Outputs [{', '.join(str(out_id) for out_id in output_ids)}]. {lineage}"
         props = {
             "processing:lineage": lineage,
             "processing:facility": self.settings.get("weaver.wps_metadata_provider_name") or
@@ -515,7 +524,20 @@ class JobCollection(object):
             props["processing:version"] = str(version)
         return props
 
-    def make_processing_parameters(self):
+    def _make_processing_properties(self, output_ids):
+        # type: (Any) -> JSON
+        """
+        Adds output-specific lineage to the shared *Processing* extension properties.
+        """
+        props = deepcopy(self.processing_properties)
+        if output_ids:
+            output_ids = output_ids if isinstance(output_ids, list) else [output_ids]
+            lineage = props["processing:lineage"]
+            props["processing:lineage"] = f"Outputs [{', '.join(str(out_id) for out_id in output_ids)}]. {lineage}"
+        return props
+
+    @cached_property
+    def processing_parameters(self):
         # type: () -> JSON
         """
         Resolves named execution inputs for the Processing Extension expression parameters.
@@ -536,7 +558,8 @@ class JobCollection(object):
             parameters[in_id] = value
         return parameters
 
-    def make_processing_expression(self):
+    @cached_property
+    def processing_expression(self):
         # type: () -> Optional[JSON]
         """
         Generates the *Processing* extension expression using the :term:`Process` description and submitted inputs.
@@ -552,10 +575,11 @@ class JobCollection(object):
         return {
             "format": sd.OGC_API_PROC_PROFILE_PROC_DESC_URI,
             "expression": description,
-            "parameters": {"inputs": self.make_processing_parameters()},
+            "parameters": {"inputs": self.processing_parameters},
         }
 
-    def make_application_properties(self):
+    @cached_property
+    def application_properties(self):
         # type: () -> JSON
         """
         Generates the fields of the :term:`STAC` *Application* extension.
@@ -568,7 +592,8 @@ class JobCollection(object):
             props["application:entrypoint"] = entrypoint
         return props
 
-    def make_reference_links(self):
+    @cached_property
+    def reference_links(self):
         # type: () -> List[Link]
         """
         Generates links to the :term:`Job`, :term:`Process`, server and :term:`Provenance` references.
@@ -593,7 +618,7 @@ class JobCollection(object):
         ]
         if isinstance(self.package, dict):
             package_url = f"{self.process_url}/package"
-            app_props = self.make_application_properties()
+            app_props = self.application_properties
             links.extend(
                 make_link_json(get_path_kvp(package_url, f=fmt), "application",
                                f"Application Package (CWL) of the process in {fmt.upper()} representation.",
@@ -659,7 +684,7 @@ class JobCollection(object):
             out_def = self.output_definition(output_id)
             if out_def.get("description"):
                 asset["description"] = out_def["description"]
-            asset.update(self.make_processing_properties(output_id))
+            asset.update(self._make_processing_properties(output_id))
         local = self.result_local_path(href)
         if local and os.path.isfile(local):
             stat = os.stat(local)
@@ -687,7 +712,7 @@ class JobCollection(object):
             return None
         return result[item_index]
 
-    def make_assets(self, item_index):
+    def _make_item_assets(self, item_index):
         # type: (int) -> Tuple[Dict[str, JSON], JSON]
         """
         Generates the :term:`STAC` :term:`Assets <Asset>` and literal values of outputs aligned to an :term:`Item`.
@@ -735,16 +760,16 @@ class JobCollection(object):
         if profile:
             asset["profile"] = profile
         if output_id:
-            asset.update(self.make_processing_properties(output_id))
+            asset.update(self._make_processing_properties(output_id))
         return asset
 
-    def make_collection_assets(self):
+    @cached_property
+    def collection_assets(self):
         # type: () -> Dict[str, JSON]
         """
         Generates :term:`Collection`-level :term:`Assets <Asset>` for metadata and arrays not aligned to
         :term:`Items <Item>`.
         """
-        self.asset_documents = {}
         assets = {}  # type: Dict[str, JSON]
         if self.results:
             path = "assets/results.json"
@@ -752,7 +777,7 @@ class JobCollection(object):
                 path, self.results, "Complete job results document", ContentType.APP_JSON,
                 profile=sd.OGC_API_PROC_PROFILE_RESULTS_URI
             )
-        prov_asset = self.make_provenance_asset()
+        prov_asset = self.provenance_asset
         if prov_asset:
             assets["provenance"] = prov_asset
 
@@ -779,10 +804,10 @@ class JobCollection(object):
                         path, value, f"{out_def.get('title') or output_id} [{index}]",
                         media_type, profile=profile, output_id=output_id
                     )
-        self.collection_assets = assets
         return assets
 
-    def make_provenance_asset(self):
+    @cached_property
+    def provenance_asset(self):
         # type: () -> Optional[JSON]
         """
         Generates a :term:`Collection` :term:`Asset` for the :term:`Job` :term:`Provenance` record.
@@ -811,7 +836,7 @@ class JobCollection(object):
         for path, content in self.asset_documents.items():
             self.write_json(os.path.join(self.collection_dir, path), content)
 
-    def make_item(self, item_index):
+    def _make_item(self, item_index):
         # type: (int) -> JSON
         """
         Generates an :term:`Item` representing a shared result instance across aligned output IDs.
@@ -820,7 +845,7 @@ class JobCollection(object):
             output_id for output_id, result in self.results.items()
             if not isinstance(result, list) or len(result) == self.item_count
         ]
-        assets, values = self.make_assets(item_index)
+        assets, values = self.item_assets[item_index]
         bbox = merge_bbox([
             self.extents[output_id][item_index][0]
             for output_id in output_ids
@@ -838,7 +863,7 @@ class JobCollection(object):
         ))
         item_id = f"{self.job.id}-{item_index}"
         props = {
-            **self.make_datetime_properties(item_index),
+            **self._make_datetime_properties(item_index),
             "created": self.finished,
             "title": f"Result {item_index + 1} of Job {self.job.id}",
             "weaver:job": str(self.job.id),
@@ -853,8 +878,8 @@ class JobCollection(object):
             props["weaver:provider"] = self.job.service
         if values:
             props["processing:expression"] = {"format": "results", "expression": values}
-        props.update(self.make_processing_properties(output_ids))
-        props.update(self.make_application_properties())
+        props.update(self._make_processing_properties(output_ids))
+        props.update(self.application_properties)
 
         extensions = [STAC_EXT_PROCESSING, STAC_EXT_APPLICATION, STAC_EXT_VCS]
         if any(key.startswith("file:") for asset in assets.values() for key in asset):
@@ -874,7 +899,7 @@ class JobCollection(object):
             )
             for output_id in output_ids
         )
-        links.extend(self.make_reference_links())
+        links.extend(deepcopy(self.reference_links))
         return {
             "type": "Feature",
             "stac_version": STAC_VERSION,
@@ -888,8 +913,9 @@ class JobCollection(object):
             "links": links,
         }
 
-    def make_extent(self, items):
-        # type: (Dict[str, JSON]) -> JSON
+    @cached_property
+    def extent(self):
+        # type: () -> JSON
         """
         Generates the :term:`STAC` :term:`Collection` extent that contains the extents of all :term:`Items <Item>`.
 
@@ -901,7 +927,7 @@ class JobCollection(object):
             for extent in output_extents
         ]) or STAC_WORLD_BBOX
         times = list(self.reference_datetimes)  # type: List[datetime]
-        for item in items.values():
+        for item in self.items.values():
             for field in ["datetime", "start_datetime", "end_datetime"]:
                 dt = parse_datetime(item["properties"].get(field) or "")
                 if dt:
@@ -909,8 +935,9 @@ class JobCollection(object):
         interval = [to_rfc3339(min(times)), to_rfc3339(max(times))] if times else [None, None]
         return {"spatial": {"bbox": [bbox]}, "temporal": {"interval": [interval]}}
 
-    def make_item_collection(self, items):
-        # type: (Dict[str, JSON]) -> JSON
+    @cached_property
+    def item_collection(self):
+        # type: () -> JSON
         """
         Generates the :term:`STAC` ``ItemCollection`` listing :term:`Items <Item>`, like ``/collections/{id}/items``.
         """
@@ -918,9 +945,9 @@ class JobCollection(object):
         return {
             "type": "FeatureCollection",
             "stac_version": STAC_VERSION,
-            "features": list(items.values()),
-            "numberMatched": len(items),
-            "numberReturned": len(items),
+            "features": list(self.items.values()),
+            "numberMatched": len(self.items),
+            "numberReturned": len(self.items),
             "links": [
                 make_link_json(items_url, "self", "Job results items.", ContentType.APP_GEOJSON),
                 make_link_json(self.collection_url, "root", "Job results collection.", ContentType.APP_JSON),
@@ -929,8 +956,9 @@ class JobCollection(object):
             ],
         }
 
-    def make_collection(self, items):
-        # type: (Dict[str, JSON]) -> JSON
+    @cached_property
+    def collection(self):
+        # type: () -> JSON
         """
         Generates the :term:`STAC` :term:`Collection` of the :term:`Job` results.
         """
@@ -944,11 +972,11 @@ class JobCollection(object):
             "roles": ["processor", "host"],
             "url": self.weaver_url or self.out_url,
         }  # type: JSON
-        provider.update(self.make_processing_properties())
-        expression = self.make_processing_expression()
+        provider.update(deepcopy(self.processing_properties))
+        expression = self.processing_expression
         if expression:
             provider["processing:expression"] = expression
-        provider.update(self.make_application_properties())
+        provider.update(self.application_properties)
 
         extensions = [STAC_EXT_PROCESSING, STAC_EXT_APPLICATION, STAC_EXT_VCS]
         if any(key.startswith("file:") for asset in self.collection_assets.values() for key in asset):
@@ -965,12 +993,12 @@ class JobCollection(object):
         links.extend(
             make_link_json(self.item_url(item_id), "item", f"Result Item [{item_id}].",
                            ContentType.APP_GEOJSON, id=item_id)
-            for item_id in items
+            for item_id in self.items
         )
-        links.extend(self.make_reference_links())
+        links.extend(deepcopy(self.reference_links))
         description = (process.description if process is not None else None) or ""
         description = f"Results of Job [{self.job.id}] from Process [{proc_title}]. {description}".strip()
-        app_props = self.make_application_properties()
+        app_props = self.application_properties
         return {
             "type": "Collection",
             "stac_version": STAC_VERSION,
@@ -982,7 +1010,7 @@ class JobCollection(object):
             "keywords": ["weaver", "job", "results", str(self.job.process)] + [str(kw) for kw in keywords],
             "license": STAC_LICENSE,
             "providers": [provider],
-            "extent": self.make_extent(items),
+            "extent": self.extent,
             "summaries": {"weaver:outputs": output_ids},
             "assets": self.collection_assets,
             "links": links,
@@ -1003,62 +1031,91 @@ class JobCollection(object):
                 os.remove(tmp_path)
             raise
 
+    @cached_property
+    def item_assets(self):
+        # type: () -> List[Tuple[Dict[str, JSON], JSON]]
+        """
+        Obtains assets and literal values aligned to each :term:`Item`.
+        """
+        return [self._make_item_assets(index) for index in range(self.item_count)]
+
+    @cached_property
+    def items(self):
+        # type: () -> Dict[str, JSON]
+        """
+        Obtains the :term:`Items <Item>` representing aligned output instances of the :term:`Job`.
+        """
+        return {
+            f"{self.job.id}-{index}": self._make_item(index)
+            for index in range(self.item_count)
+        }
+
     def write(self):
-        # type: () -> Path
+        # type: () -> Optional[Path]
         """
         Generates and writes all :term:`STAC` documents to the :term:`Collection` directory of the :term:`Job`.
 
         :returns: Path of the :term:`Collection` document.
         """
-        self.resolve_extents()
-        self.make_collection_assets()
-        items = {
-            f"{self.job.id}-{item_index}": self.make_item(item_index)
-            for item_index in range(self.item_count)
-        }
-        self.write_asset_documents()
+        if not collection_enabled(self.settings):
+            return None
         if collection_api_url(self.settings):
-            return self.post(items)
-        for item_id, item in items.items():
+            return self.post()
+        collection = self.collection
+        self.delete()
+        self.write_asset_documents()
+        for item_id, item in self.items.items():
             self.write_json(os.path.join(self.collection_dir, get_item_path(item_id)), item)
-        self.write_json(os.path.join(self.collection_dir, STAC_ITEMS_FILE), self.make_item_collection(items))
-        collection = self.make_collection(items)
+        self.write_json(os.path.join(self.collection_dir, STAC_ITEMS_FILE), self.item_collection)
         collection_file = os.path.join(self.collection_dir, STAC_COLLECTION_FILE)
         self.write_json(collection_file, collection)
         return collection_file
 
-    def post(self, items):
-        # type: (Dict[str, JSON]) -> Path
+    def post(self):
+        # type: () -> Optional[Path]
         """
         Publishes the :term:`Collection` and :term:`Items <Item>` to the :term:`STAC` API instead of static files.
 
-        :returns: Path of the local marker file indicating the location of the published :term:`Collection`.
+        :returns: Local publication marker path, or ``None`` if API publication is not configured or enabled.
         """
+        if not collection_enabled(self.settings) or not collection_api_url(self.settings):
+            return None
         staging = collection_api_url(self.settings, staging=True)
         coll_url = f"{staging}/collections"
-        collection = self.make_collection(items)
-        self.delete_api(staging)
-        self.request_api("POST", coll_url, collection)
-        for item in items.values():
-            self.request_api("POST", f"{coll_url}/{quote(str(self.job.id), safe='')}/items", item)
+        collection = self.collection
+        self.delete()
+        self.write_asset_documents()
+        items_url = f"{coll_url}/{quote(str(self.job.id), safe='')}/items"
+        for url, document in [(coll_url, collection), *[(items_url, item) for item in self.items.values()]]:
+            response = request_extra(
+                "POST", url, json=document, settings=self.settings, cache_enabled=False,
+                headers={"Content-Type": ContentType.APP_JSON, "Accept": ContentType.APP_JSON},
+            )
+            if response.status_code >= 400:
+                raise IOError(f"STAC API request [POST {url}] failed with status [{response.status_code}].")
         marker = os.path.join(self.collection_dir, STAC_API_MARKER)
         self.write_json(marker, {"href": self.collection_url})
         return marker
 
-    def delete_api(self, staging):
-        # type: (URL) -> None
-        try:
-            request_extra("DELETE", f"{staging}/collections/{quote(str(self.job.id), safe='')}",
-                          settings=self.settings, cache_enabled=False)
-        except Exception as exc:  # noqa: W0703
-            LOGGER.debug("Ignoring failed removal of previous STAC collection of job [%s]: [%s]", self.job.id, exc)
-
-    def request_api(self, method, url, body):
-        # type: (str, URL, JSON) -> None
-        resp = request_extra(method, url, json=body, settings=self.settings, cache_enabled=False,
-                             headers={"Content-Type": ContentType.APP_JSON, "Accept": ContentType.APP_JSON})
-        if resp.status_code >= 400:
-            raise IOError(f"STAC API request [{method} {url}] failed with status [{resp.status_code}].")
+    def delete(self):
+        # type: () -> None
+        """
+        Removes the collection from its configured API, if applicable, and its local publication documents.
+        """
+        if not collection_enabled(self.settings):
+            return
+        if collection_api_url(self.settings):
+            staging = collection_api_url(self.settings, staging=True)
+            url = f"{staging}/collections/{quote(str(self.job.id), safe='')}"
+            try:
+                response = request_extra("DELETE", url, settings=self.settings, cache_enabled=False)
+                if response.status_code >= 400 and response.status_code != 404:
+                    raise IOError(f"STAC API request [DELETE {url}] failed with status [{response.status_code}].")
+            except Exception as exc:  # noqa: W0703
+                LOGGER.warning("Ignoring failed removal of previous STAC collection of job [%s]: [%s]",
+                               self.job.id, exc)
+        if os.path.isdir(self.collection_dir):
+            shutil.rmtree(self.collection_dir)
 
 
 def generate_job_collection(job, settings, results, process=None, force=False):
@@ -1083,8 +1140,6 @@ def generate_job_collection(job, settings, results, process=None, force=False):
         return job.collection_path(settings, STAC_API_MARKER if api else STAC_COLLECTION_FILE)
     try:
         collection = JobCollection(job, settings, results, process)
-        collection.resolve_extents()
-        shutil.rmtree(job.collection_path(settings), ignore_errors=True)
         return collection.write()
     except AmbiguousCollectionItems:
         raise

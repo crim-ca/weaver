@@ -18,6 +18,7 @@ Changes:
   and one STAC Item per aligned result instance.
   The documents conform to `STAC Core 1.1.0 <https://docs.ogc.org/cs/25-004/25-004.html>`_ and derive their extents
   from the results (partial implementation of `#683 <https://github.com/crim-ca/weaver/issues/683>`_).
+  Cache derived metadata within ``JobCollection`` and resolve publication and cleanup destinations from its settings.
 - Aggregate aligned outputs into each STAC Item, broadcasting scalar outputs and retaining arrays of unmatched
   cardinality as Collection assets. Reject ambiguous geo-like array cardinalities with HTTP 422 Problem Details
   and represent the process description and submitted inputs using the ``processing:expression`` ``parameters``

@@ -247,11 +247,10 @@ class TestSTACCollection:
                 }],
             )
             collection = JobCollection(job, settings, results, process)
-            collection.resolve_extents()
-            bbox, times = collection.get_result_extent(results["geo"])
+            bbox, times = collection.extents["geo"][0]
             assert bbox == [12.0, 34.0, 12.0, 34.0]
             assert len(times) == 1 and times[0].year == 2024
-            assets, values = collection.make_assets(0)
+            assets, values = collection.item_assets[0]
             assert values == {}
             assert assets["geo"]["type"] == ContentType.APP_GEOJSON
             assert assets["geo"]["profile"] == "https://example.com/profile"
@@ -274,13 +273,150 @@ class TestSTACCollection:
         Tests that failed STAC API writes are surfaced while cleanup failures remain best-effort.
         """
         with tempfile.TemporaryDirectory() as tmp:
-            collection = JobCollection(self.make_job(), self.make_settings(tmp), {})
+            settings = self.make_settings(
+                tmp, **{"weaver.job_collection_stac_api_public_url": "https://stac.example.com"},
+            )
+            collection = JobCollection(self.make_job(), settings, {})
             with mock.patch("weaver.collections.stac.request_extra", side_effect=RuntimeError("unavailable")):
-                collection.delete_api("https://stac.example.com")
+                collection.delete()
             response = mock.Mock(status_code=500)
             with mock.patch("weaver.collections.stac.request_extra", return_value=response):
                 with pytest.raises(IOError, match="status \\[500\\]"):
-                    collection.request_api("POST", "https://stac.example.com/collections", {})
+                    collection.post()
+
+    @pytest.mark.collection
+    def test_collection_cached_metadata_and_asset_access_order(self):
+        """
+        Tests that repeated document access reuses metadata and preserves sidecars when items are accessed first.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp)
+            job = self.make_job()
+            results = {
+                "geo": [
+                    {"type": "Point", "coordinates": [1, 2]},
+                    {"type": "Point", "coordinates": [3, 4]},
+                ],
+                "value": {"value": 3},
+                "unaligned": [1, 2, 3],
+            }
+            process = Process(id=job.process, package={}, outputs=[])
+            collection = JobCollection(job, settings, results, process)
+            with mock.patch.object(
+                collection, "is_geospatial_result", wraps=collection.is_geospatial_result,
+            ) as classify:
+                assert collection.item_count == 2
+                assert collection.geo_output_ids == ["geo"]
+                assert collection.item_count == 2
+                assert classify.call_count == 2
+            with mock.patch.object(collection, "get_result_extent", wraps=collection.get_result_extent) as extent:
+                with mock.patch.object(Process, "offering", return_value={"id": job.process}) as offering:
+                    first_items = deepcopy(collection.items)
+                    item_documents = deepcopy(collection.asset_documents)
+                    assert len(item_documents) == 2
+                    first_collection = deepcopy(collection.collection)
+                    assert item_documents.items() <= collection.asset_documents.items()
+                    resolved_extents = extent.call_count
+                    assert resolved_extents == 6
+                    assert collection.collection == first_collection
+                    assert collection.items == first_items
+                    assert collection.item_collection["features"] == list(first_items.values())
+                    assert collection.reference_datetimes == []
+                    assert collection.item_count == 2
+                    assert extent.call_count == resolved_extents
+                    offering.assert_called_once()
+                    path = collection.write()
+                    assert extent.call_count == resolved_extents
+                    offering.assert_called_once()
+            with open(path, encoding="utf-8") as file:
+                assert json.load(file) == first_collection
+            for relative_path, document in collection.asset_documents.items():
+                with open(os.path.join(collection.collection_dir, relative_path), encoding="utf-8") as file:
+                    assert json.load(file) == document
+
+    @pytest.mark.collection
+    @pytest.mark.parametrize(
+        ["enabled", "public", "staging"],
+        [
+            (False, "https://public/stac", "http://staging/stac"),
+            (True, None, None),
+            (True, None, "http://staging/stac"),
+        ],
+    )
+    def test_collection_post_requires_enabled_public_api(self, enabled, public, staging):
+        """
+        Tests that disabled or incomplete API configurations do not publish documents or issue requests.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp, **{
+                "weaver.job_collection": enabled,
+                "weaver.job_collection_stac_api_public_url": public,
+                "weaver.job_collection_stac_api_staging_url": staging,
+            })
+            collection = JobCollection(self.make_job(), settings, {})
+            with mock.patch("weaver.collections.stac.request_extra") as request:
+                assert collection.post() is None
+                request.assert_not_called()
+            assert not os.path.exists(collection.collection_dir)
+
+    @pytest.mark.collection
+    @pytest.mark.parametrize(["enabled"], [[False], [True]])
+    def test_collection_delete_static_or_disabled(self, enabled):
+        """
+        Tests that static cleanup is local and that disabled collection operations have no side effects.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp, **{
+                "weaver.job_collection": enabled,
+                "weaver.job_collection_stac_api_staging_url": "http://staging-only/stac",
+            })
+            collection = JobCollection(self.make_job(), settings, {})
+            os.makedirs(collection.collection_dir)
+            with mock.patch("weaver.collections.stac.request_extra") as request:
+                collection.delete()
+                request.assert_not_called()
+            assert os.path.exists(collection.collection_dir) is not enabled
+
+    @pytest.mark.collection
+    @pytest.mark.parametrize(["staging"], [[None], ["http://staging/stac"]])
+    @pytest.mark.parametrize(["status"], [[204], [404], [500]])
+    def test_collection_delete_configured_api(self, staging, status):
+        """
+        Tests settings-based remote cleanup, missing collections and explicit logging of API deletion failures.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp, **{
+                "weaver.job_collection_stac_api_public_url": "https://public/stac",
+                "weaver.job_collection_stac_api_staging_url": staging,
+            })
+            job = self.make_job()
+            collection = JobCollection(job, settings, {})
+            os.makedirs(collection.collection_dir)
+            with mock.patch("weaver.collections.stac.request_extra", return_value=mock.Mock(status_code=status)) as req:
+                with mock.patch("weaver.collections.stac.LOGGER.warning") as warning:
+                    collection.delete()
+            req.assert_called_once_with(
+                "DELETE", f"{staging or 'https://public/stac'}/collections/{job.id}",
+                settings=settings, cache_enabled=False,
+            )
+            assert warning.call_count == (1 if status == 500 else 0)
+            assert not os.path.exists(collection.collection_dir)
+
+    @pytest.mark.collection
+    @pytest.mark.parametrize(["failure_index"], [[1], [2]])
+    def test_collection_post_failure_does_not_mark_published(self, failure_index):
+        """
+        Tests that failed collection or item publication cannot leave a marker advertising completed publication.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.make_settings(tmp, **{"weaver.job_collection_stac_api_public_url": "https://public/stac"})
+            collection = JobCollection(self.make_job(), settings, {"out": {"value": 3}})
+            responses = [mock.Mock(status_code=204), mock.Mock(status_code=201), mock.Mock(status_code=201)]
+            responses[failure_index] = mock.Mock(status_code=500)
+            with mock.patch("weaver.collections.stac.request_extra", side_effect=responses):
+                with pytest.raises(IOError, match="status \\[500\\]"):
+                    collection.post()
+            assert not collection.job.collection_exists(settings)
 
     @pytest.mark.collection
     def test_collection_generation_failure_is_ignored(self):
@@ -369,7 +505,7 @@ class TestSTACCollection:
         with tempfile.TemporaryDirectory() as tmp:
             collection = JobCollection(self.make_job(), self.make_settings(tmp), {})
             collection.inputs = {"": {"value": 1}, "empty": {}, "null": None, "data": {"value": 3}}
-            assert collection.make_processing_parameters() == {"data": 3}
+            assert collection.processing_parameters == {"data": 3}
 
     @pytest.mark.collection
     def test_provenance_asset_unmapped_location(self):
@@ -380,7 +516,7 @@ class TestSTACCollection:
             collection = JobCollection(self.make_job(), self.make_settings(tmp), {})
             with mock.patch("weaver.collections.stac.os.path.isfile", return_value=True):
                 with mock.patch("weaver.collections.stac.map_wps_output_location", return_value=None):
-                    assert collection.make_provenance_asset() is None
+                    assert collection.provenance_asset is None
 
     @pytest.mark.collection
     @pytest.mark.parametrize(
@@ -442,8 +578,7 @@ class TestSTACCollection:
                 "id": "unaligned", "formats": [{"mediaType": media_type}] if media_type else [],
             }])
             collection = JobCollection(job, settings, results, process)
-            collection.resolve_extents()
-            assets = collection.make_collection_assets()
+            assets = collection.collection_assets
             assert collection.item_count == 1
             assert assets["output-unaligned-0"]["type"] == ContentType.APP_GEOJSON
             assert assets["output-metadata-0"]["type"] == ContentType.APP_JSON
@@ -461,7 +596,6 @@ class TestSTACCollection:
             })
             results["geo"]["type"] = ContentType.APP_JSON
             collection = JobCollection(job, settings, {"geo": [results["geo"]]})
-            collection.resolve_extents()
             assert collection.geo_output_ids == ["geo"]
             assert collection.extents["geo"] == [([1.0, 2.0, 1.0, 2.0], [])]
 
@@ -477,8 +611,7 @@ class TestSTACCollection:
                 "id": "out", "description": "Output description.", "keywords": ["sample"],
             }])
             collection = JobCollection(job, settings, {"out": {"value": "2024-01-02"}}, process)
-            collection.resolve_extents()
-            item = collection.make_item(0)
+            item = collection.items[f"{job.id}-0"]
             assert item["properties"]["datetime"] == "2024-01-02T00:00:00.000000Z"
             assert item["properties"]["description"] == "Output description."
             assert item["properties"]["keywords"] == ["sample"]
@@ -498,14 +631,12 @@ class TestSTACCollection:
                 "object": {"custom": "metadata"},
             }
             collection = JobCollection(job, settings, outputs)
-            collection.resolve_extents()
-            assets = collection.make_collection_assets()
+            assets = collection.collection_assets
             assert assets["output-files-0"]["file:size"] == 5
             assert assets["output-files-1"]["type"] == ContentType.TEXT_PLAIN
-            _, values = collection.make_assets(0)
+            _, values = collection.item_assets[0]
             assert values == {"object": {"custom": "metadata"}}
-            item = collection.make_item(0)
-            document = collection.make_collection({item["id"]: item})
+            document = collection.collection
             assert STAC_EXT_FILE in document["stac_extensions"]
 
     @pytest.mark.collection
@@ -518,7 +649,7 @@ class TestSTACCollection:
             process = Process(id=job.process, package={})
             collection = JobCollection(job, self.make_settings(tmp), {}, process)
             with mock.patch.object(Process, "offering", side_effect=RuntimeError("unavailable")):
-                assert collection.make_processing_expression() is None
+                assert collection.processing_expression is None
 
     @pytest.mark.collection
     @pytest.mark.stac
@@ -798,8 +929,8 @@ class TestSTACCollection:
             job = self.make_job()
             job.inputs = deepcopy(inputs)
             collection = JobCollection(job, self.make_settings(tmp), {})
-            assert collection.make_processing_parameters() == {"data": {"href": file_input["href"]}}
-            input_links = [link for link in collection.make_reference_links() if link["rel"] == "derived_from"]
+            assert collection.processing_parameters == {"data": {"href": file_input["href"]}}
+            input_links = [link for link in collection.reference_links if link["rel"] == "derived_from"]
             assert input_links[0]["href"] == file_input["href"]
             assert input_links[0]["type"] == ContentType.APP_GEOJSON
             assert job.inputs == inputs
