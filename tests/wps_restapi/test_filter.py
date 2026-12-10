@@ -6,7 +6,7 @@ import pytest
 from weaver.wps_restapi import swagger_definitions as sd
 
 
-@pytest.mark.ogc_records
+@pytest.mark.oar_part1
 @pytest.mark.parametrize("value, expected", [
     ("climate +netcdf -grib,subset", [[("climate", False), ("netcdf", False), ("grib", True)], [("subset", False)]]),
     ("climate+netcdf-grib", [[("climate+netcdf-grib", False)]]),
@@ -34,7 +34,7 @@ def test_parse_search_query(value, expected):
     assert sd.ProcessQueryExpression.parse(value) == expected
 
 
-@pytest.mark.ogc_records
+@pytest.mark.oar_part1
 @pytest.mark.parametrize("value", ["", ",", "x,,y", "+", "-", "x +", "x -", "x +,y", 'x "unfinished'])
 def test_parse_search_query_invalid(value):
     # type: (str) -> None
@@ -45,7 +45,7 @@ def test_parse_search_query_invalid(value):
         sd.ProcessQueryExpression.parse(value)
 
 
-@pytest.mark.ogc_records
+@pytest.mark.oar_part1
 def test_parse_keyword_query():
     # type: () -> None
     """
@@ -56,7 +56,7 @@ def test_parse_keyword_query():
     ]
 
 
-@pytest.mark.ogc_records
+@pytest.mark.oar_part1
 @pytest.mark.parametrize("value, expected", [
     ("1.2", ((1, 2, 0), (1, 2, 0))),
     ("1.2.3/1.10.0", ((1, 2, 3), (1, 10, 0))),

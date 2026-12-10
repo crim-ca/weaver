@@ -114,14 +114,14 @@ class GenericApiRoutesTestCase(WpsConfigBase):
         except colander.Invalid as ex:
             self.fail(f"expected valid response format as defined in schema [{ex!s}]")
 
-    @pytest.mark.ogc_records
+    @pytest.mark.oar_part1
     def test_conformance_records_queryables(self):
         resp = self.app.get("/conformance", headers=self.json_headers)
         records = sd.OGC_API_RECORDS_PART1_BASE_URI
         for name in ["sorting", "filtering", "cql-filter"]:
             assert f"{records}/conf/{name}" in resp.json["conformsTo"]
 
-    @pytest.mark.ogc_records
+    @pytest.mark.oar_part1
     def test_conformance_records_local_resources_catalog(self):
         resp = self.app.get("/conformance", headers=self.json_headers)
         records = sd.OGC_API_RECORDS_PART1_BASE_URI
@@ -138,14 +138,14 @@ class GenericApiRoutesTestCase(WpsConfigBase):
         for conf in expected:
             assert conf in resp.json["conformsTo"]
 
-    @pytest.mark.ogc_records
+    @pytest.mark.oar_part1
     def test_landing_page_catalog_links(self):
         resp = self.app.get("/", headers=self.json_headers)
         catalogs = [link["href"] for link in resp.json["links"] if link["rel"] == sd.OGC_API_REL_CATALOG_URI]
         assert any(href.endswith("/processes") for href in catalogs)
         assert any(href.endswith("/jobs") for href in catalogs)
 
-    @pytest.mark.ogc_records
+    @pytest.mark.oar_part1
     def test_landing_page_catalog_links_resolve_to_records(self):
         """
         Tests that each ``ogc-catalog`` link resolves to a listing whose ``recordsArrayName`` names its records.
