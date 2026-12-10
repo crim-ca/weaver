@@ -2839,6 +2839,7 @@ class WpsRestApiJobsTest(JobUtils):
             # not providing any profile-related information (default: OGC)
             # nor even any content media-type (default: JSON)
             (
+                "default_no_headers_succeeded",
                 {},
                 {},
                 0,
@@ -2850,6 +2851,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCESSFUL,
             ),
             (
+                "default_no_headers_failed",
                 {},
                 {},
                 2,
@@ -2861,6 +2863,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "default_no_headers_running",
                 {},
                 {},
                 9,
@@ -2872,6 +2875,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "default_no_headers_accepted",
                 {},
                 {},
                 11,
@@ -2884,6 +2888,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # not providing any profile-related information (default: OGC)
             (
+                "default_accept_json_succeeded",
                 {},
                 {"Accept": ContentType.APP_JSON},
                 0,
@@ -2895,6 +2900,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCESSFUL,
             ),
             (
+                "default_accept_json_failed",
                 {},
                 {"Accept": ContentType.APP_JSON},
                 2,
@@ -2906,6 +2912,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "default_accept_json_running",
                 {},
                 {"Accept": ContentType.APP_JSON},
                 9,
@@ -2917,6 +2924,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "default_accept_json_accepted",
                 {},
                 {"Accept": ContentType.APP_JSON},
                 11,
@@ -2929,6 +2937,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using '?schema=ogc' (explicitly rather than default)
             (
+                "query_schema_ogc_succeeded",
                 {"schema": JobStatusProfileSchema.OGC},
                 {},
                 0,
@@ -2940,6 +2949,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCESSFUL,
             ),
             (
+                "query_schema_ogc_failed",
                 {"schema": JobStatusProfileSchema.OGC},
                 {"Accept": ContentType.APP_JSON},
                 2,
@@ -2951,6 +2961,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "query_schema_ogc_running",
                 {"schema": JobStatusProfileSchema.OGC},
                 {"Accept": ContentType.APP_JSON},
                 9,
@@ -2962,6 +2973,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "query_schema_ogc_accepted",
                 {"schema": JobStatusProfileSchema.OGC},
                 {"Accept": ContentType.APP_JSON},
                 11,
@@ -2974,6 +2986,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using '?schema=ogc&f=json' (explicitly rather than default)
             (
+                "query_schema_ogc_format_json_succeeded",
                 {"schema": JobStatusProfileSchema.OGC, "f": OutputFormat.JSON},
                 {},
                 0,
@@ -2985,6 +2998,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCESSFUL,
             ),
             (
+                "query_schema_ogc_format_json_failed",
                 {"schema": JobStatusProfileSchema.OGC, "f": OutputFormat.JSON},
                 {},
                 2,
@@ -2996,6 +3010,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "query_schema_ogc_format_json_running",
                 {"schema": JobStatusProfileSchema.OGC, "f": OutputFormat.JSON},
                 {},
                 9,
@@ -3007,6 +3022,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "query_schema_ogc_format_json_accepted",
                 {"schema": JobStatusProfileSchema.OGC, "f": OutputFormat.JSON},
                 {},
                 11,
@@ -3019,6 +3035,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using '?profile=...' with fully defined Profile URI explicitly
             (
+                "query_profile_uri_ogc_succeeded",
                 {"profile": sd.OGC_API_PROC_PROFILE_PROC_DESC_URI, "f": OutputFormat.JSON},
                 {},
                 0,
@@ -3030,6 +3047,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCESSFUL,
             ),
             (
+                "query_profile_uri_ogc_failed",
                 {"profile": sd.OGC_API_PROC_PROFILE_PROC_DESC_URI, "f": OutputFormat.JSON},
                 {},
                 2,
@@ -3041,6 +3059,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "query_profile_uri_ogc_running",
                 {"profile": sd.OGC_API_PROC_PROFILE_PROC_DESC_URI, "f": OutputFormat.JSON},
                 {},
                 9,
@@ -3052,6 +3071,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "query_profile_uri_ogc_accepted",
                 {"profile": sd.OGC_API_PROC_PROFILE_PROC_DESC_URI, "f": OutputFormat.JSON},
                 {},
                 11,
@@ -3064,6 +3084,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using 'Accept-Profile' header with fully defined Profile URI explicitly
             (
+                "header_accept_profile_uri_ogc_succeeded",
                 {},
                 {"Accept-Profile": sd.OGC_API_PROC_PROFILE_PROC_DESC_URI, "Accept": ContentType.APP_JSON},
                 0,
@@ -3075,6 +3096,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCESSFUL,
             ),
             (
+                "header_accept_profile_uri_ogc_failed",
                 {},
                 {"Accept-Profile": sd.OGC_API_PROC_PROFILE_PROC_DESC_URI, "Accept": ContentType.APP_JSON},
                 2,
@@ -3086,6 +3108,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "header_accept_profile_uri_ogc_running",
                 {},
                 {"Accept-Profile": sd.OGC_API_PROC_PROFILE_PROC_DESC_URI, "Accept": ContentType.APP_JSON},
                 9,
@@ -3097,6 +3120,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "header_accept_profile_uri_ogc_accepted",
                 {},
                 {"Accept-Profile": sd.OGC_API_PROC_PROFILE_PROC_DESC_URI, "Accept": ContentType.APP_JSON},
                 11,
@@ -3109,6 +3133,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using 'Accept: ...; profile=ogc' (explicitly rather than default)
             (
+                "accept_param_profile_ogc_succeeded",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.OGC}"},
                 0,
@@ -3120,6 +3145,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCESSFUL,
             ),
             (
+                "accept_param_profile_ogc_failed",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.OGC}"},
                 2,
@@ -3131,6 +3157,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "accept_param_profile_ogc_running",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.OGC}"},
                 9,
@@ -3142,6 +3169,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "accept_param_profile_ogc_accepted",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.OGC}"},
                 11,
@@ -3154,6 +3182,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using '?schema=openeo&f=json'
             (
+                "query_schema_openeo_format_json_succeeded",
                 {"schema": JobStatusProfileSchema.OPENEO, "f": OutputFormat.JSON},
                 {},
                 0,
@@ -3165,6 +3194,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FINISHED,
             ),
             (
+                "query_schema_openeo_format_json_failed",
                 {"schema": JobStatusProfileSchema.OPENEO, "f": OutputFormat.JSON},
                 {},
                 1,
@@ -3176,6 +3206,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.ERROR,
             ),
             (
+                "query_schema_openeo_format_json_running",
                 {"schema": JobStatusProfileSchema.OPENEO, "f": OutputFormat.JSON},
                 {},
                 9,
@@ -3187,6 +3218,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "query_schema_openeo_format_json_accepted",
                 {"schema": JobStatusProfileSchema.OPENEO, "f": OutputFormat.JSON},
                 {},
                 11,
@@ -3199,6 +3231,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using '?schema=openeo' (mixing query/headers to make sure they are interpreted separately and combined)
             (
+                "query_schema_openeo_accept_json_succeeded",
                 {"schema": JobStatusProfileSchema.OPENEO},
                 {"Accept": ContentType.APP_JSON},
                 0,
@@ -3210,6 +3243,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FINISHED,
             ),
             (
+                "query_schema_openeo_accept_json_failed",
                 {"schema": JobStatusProfileSchema.OPENEO},
                 {"Accept": ContentType.APP_JSON},
                 1,
@@ -3221,6 +3255,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.ERROR,
             ),
             (
+                "query_schema_openeo_accept_json_running",
                 {"schema": JobStatusProfileSchema.OPENEO},
                 {"Accept": ContentType.APP_JSON},
                 9,
@@ -3232,6 +3267,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "query_schema_openeo_accept_json_accepted",
                 {"schema": JobStatusProfileSchema.OPENEO},
                 {"Accept": ContentType.APP_JSON},
                 11,
@@ -3244,6 +3280,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using 'Accept: ...; profile=openeo'
             (
+                "accept_param_profile_openeo_succeeded",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.OPENEO}"},
                 0,
@@ -3255,6 +3292,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FINISHED,
             ),
             (
+                "accept_param_profile_openeo_failed",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.OPENEO}"},
                 1,
@@ -3266,6 +3304,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.ERROR,
             ),
             (
+                "accept_param_profile_openeo_running",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.OPENEO}"},
                 9,
@@ -3277,6 +3316,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "accept_param_profile_openeo_accepted",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.OPENEO}"},
                 11,
@@ -3289,6 +3329,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using '?schema=wps&f=json'
             (
+                "query_schema_wps_format_json_succeeded",
                 # this is a special combination that basically means to return
                 # the OGC Jobs schema representation, but using WPS status values
                 {"schema": JobStatusProfileSchema.WPS, "f": OutputFormat.JSON},
@@ -3302,6 +3343,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCEEDED,
             ),
             (
+                "query_schema_wps_format_json_failed",
                 {"schema": JobStatusProfileSchema.WPS, "f": OutputFormat.JSON},
                 {},
                 1,
@@ -3313,6 +3355,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "query_schema_wps_format_json_running",
                 {"schema": JobStatusProfileSchema.WPS, "f": OutputFormat.JSON},
                 {},
                 9,
@@ -3324,6 +3367,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.STARTED,
             ),
             (
+                "query_schema_wps_format_json_accepted",
                 {"schema": JobStatusProfileSchema.WPS, "f": OutputFormat.JSON},
                 {},
                 11,
@@ -3337,6 +3381,7 @@ class WpsRestApiJobsTest(JobUtils):
             # using '?schema=wps' + Accept JSON
             # (mixing query/headers to make sure they are interpreted separately and combined)
             (
+                "query_schema_wps_accept_json_succeeded",
                 {"schema": JobStatusProfileSchema.WPS},
                 {"Accept": ContentType.APP_JSON},
                 0,
@@ -3348,6 +3393,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCEEDED,
             ),
             (
+                "query_schema_wps_accept_json_failed",
                 {"schema": JobStatusProfileSchema.WPS},
                 {"Accept": ContentType.APP_JSON},
                 1,
@@ -3359,6 +3405,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "query_schema_wps_accept_json_running",
                 {"schema": JobStatusProfileSchema.WPS},
                 {"Accept": ContentType.APP_JSON},
                 9,
@@ -3370,6 +3417,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.STARTED,
             ),
             (
+                "query_schema_wps_accept_json_accepted",
                 {"schema": JobStatusProfileSchema.WPS},
                 {"Accept": ContentType.APP_JSON},
                 11,
@@ -3382,6 +3430,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using 'Accept: ...; profile=wps'
             (
+                "accept_param_profile_wps_succeeded",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.WPS}"},
                 0,
@@ -3393,6 +3442,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCEEDED,
             ),
             (
+                "accept_param_profile_wps_failed",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.WPS}"},
                 1,
@@ -3404,6 +3454,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "accept_param_profile_wps_running",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.WPS}"},
                 9,
@@ -3415,6 +3466,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.STARTED,
             ),
             (
+                "accept_param_profile_wps_accepted",
                 {},
                 {"Accept": f"{ContentType.APP_JSON}; profile={JobStatusProfileSchema.WPS}"},
                 11,
@@ -3428,6 +3480,7 @@ class WpsRestApiJobsTest(JobUtils):
             # using ONLY '?schema=wps' or '?profile=wps' (no Accept header nor format query)
             # because WPS is typically XML, it should default to that representation instead of JSON
             (
+                "wps_only_query_profile_defaults_xml_succeeded",
                 {"profile": JobStatusProfileSchema.WPS},
                 {},
                 0,
@@ -3439,6 +3492,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCEEDED,
             ),
             (
+                "wps_only_query_schema_defaults_xml_succeeded",
                 {"schema": JobStatusProfileSchema.WPS},
                 {},
                 0,
@@ -3450,6 +3504,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCEEDED,
             ),
             (
+                "wps_only_query_profile_defaults_xml_failed",
                 {"profile": JobStatusProfileSchema.WPS},
                 {},
                 1,
@@ -3461,6 +3516,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "wps_only_query_schema_defaults_xml_failed",
                 {"schema": JobStatusProfileSchema.WPS},
                 {},
                 1,
@@ -3472,6 +3528,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "wps_only_query_profile_defaults_xml_running",
                 {"profile": JobStatusProfileSchema.WPS},
                 {},
                 9,
@@ -3483,6 +3540,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.STARTED,
             ),
             (
+                "wps_only_query_schema_defaults_xml_running",
                 {"schema": JobStatusProfileSchema.WPS},
                 {},
                 9,
@@ -3494,6 +3552,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.STARTED,
             ),
             (
+                "wps_only_query_profile_defaults_xml_accepted",
                 {"profile": JobStatusProfileSchema.WPS},
                 {},
                 11,
@@ -3505,6 +3564,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.ACCEPTED,
             ),
             (
+                "wps_only_query_schema_defaults_xml_accepted",
                 {"schema": JobStatusProfileSchema.WPS},
                 {},
                 11,
@@ -3517,6 +3577,7 @@ class WpsRestApiJobsTest(JobUtils):
             ),
             # using only 'Accept' header resolving to XML without schema/profile should default to WPS
             (
+                "accept_xml_defaults_wps_succeeded",
                 {},
                 {"Accept": ContentType.APP_XML},
                 0,
@@ -3528,6 +3589,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCESSFUL,
             ),
             (
+                "accept_xml_defaults_wps_failed",
                 {},
                 {"Accept": ContentType.APP_XML},
                 1,
@@ -3539,6 +3601,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "accept_xml_defaults_wps_running",
                 {},
                 {"Accept": ContentType.APP_XML},
                 9,
@@ -3550,6 +3613,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.STARTED,
             ),
             (
+                "accept_xml_defaults_wps_accepted",
                 {},
                 {"Accept": ContentType.APP_XML},
                 11,
@@ -3565,6 +3629,7 @@ class WpsRestApiJobsTest(JobUtils):
             # Furthermore, the 'Content-Schema' and varous 'profile' references will NOT be included in HTML response,
             # since they are technically not respecting the JSON schema and structure of the profile.
             (
+                "html_accept_profile_ogc_succeeded",
                 {},
                 {"Accept": ContentType.TEXT_HTML, "Accept-Profile": JobStatusProfileSchema.OGC},
                 0,
@@ -3576,6 +3641,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.SUCCESSFUL,
             ),
             (
+                "html_accept_profile_ogc_failed",
                 {},
                 {"Accept": ContentType.TEXT_HTML, "Accept-Profile": JobStatusProfileSchema.OGC},
                 1,
@@ -3587,6 +3653,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FAILED,
             ),
             (
+                "html_accept_profile_ogc_running",
                 {},
                 {"Accept": ContentType.TEXT_HTML, "Accept-Profile": JobStatusProfileSchema.OGC},
                 9,
@@ -3598,6 +3665,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "html_accept_profile_ogc_accepted",
                 {},
                 {"Accept": ContentType.TEXT_HTML, "Accept-Profile": JobStatusProfileSchema.OGC},
                 11,
@@ -3609,6 +3677,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.ACCEPTED,
             ),
             (
+                "html_accept_profile_openeo_succeeded",
                 {},
                 {"Accept": ContentType.TEXT_HTML, "Accept-Profile": JobStatusProfileSchema.OPENEO},
                 0,
@@ -3620,6 +3689,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.FINISHED,
             ),
             (
+                "html_accept_profile_openeo_failed",
                 {},
                 {"Accept": ContentType.TEXT_HTML, "Accept-Profile": JobStatusProfileSchema.OPENEO},
                 1,
@@ -3631,6 +3701,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.ERROR,
             ),
             (
+                "html_accept_profile_openeo_running",
                 {},
                 {"Accept": ContentType.TEXT_HTML, "Accept-Profile": JobStatusProfileSchema.OPENEO},
                 9,
@@ -3642,6 +3713,7 @@ class WpsRestApiJobsTest(JobUtils):
                 Status.RUNNING,
             ),
             (
+                "html_accept_profile_openeo_accepted",
                 {},
                 {"Accept": ContentType.TEXT_HTML, "Accept-Profile": JobStatusProfileSchema.OPENEO},
                 11,
@@ -3652,12 +3724,13 @@ class WpsRestApiJobsTest(JobUtils):
                 JobStatusType.OPENEO,
                 Status.QUEUED,
             ),
-        ]
+        ],
     )
     @pytest.mark.oap_part4
     @pytest.mark.openeo
     def test_job_status_profile_response(
         self,
+        case_name,              # type: str
         params,                 # type: KVP
         headers,                # type: HeadersType
         reference_job_index,    # type: int
@@ -3723,7 +3796,7 @@ class WpsRestApiJobsTest(JobUtils):
         # PROV-AQ link should be present for all formats on success
         if job.status == Status.SUCCESSFUL:
             prov_links = [link for link in job_links if sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI in link]
-            assert prov_links
+            assert prov_links, "Successful job status should include PROV-AQ Link header."
 
     def test_job_status_xml_gone(self):
         # this test considers that jobs are not created by actual execution
