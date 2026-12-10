@@ -1375,7 +1375,7 @@ def localize_datetime(dt, tz_name=None):
     return tz_aware_dt
 
 
-def to_rfc3339(dt):
+def datetime_rfc3339(dt):
     # type: (Union[None, str, datetime]) -> Optional[str]
     """
     Converts a datetime into :rfc:`3339` UTC representation.

@@ -66,6 +66,7 @@ from weaver.utils import (
     bytes2str,
     compute_file_digest_multibase,
     create_metalink,
+    datetime_rfc3339,
     explode_headers,
     fetch_directory,
     fetch_file,
@@ -104,7 +105,6 @@ from weaver.utils import (
     resolve_s3_reference,
     retry_on_condition,
     str2bytes,
-    to_rfc3339,
     validate_bbox_wgs84,
     validate_s3,
     xml_path_elements,
@@ -2909,7 +2909,7 @@ def test_parse_datetime(value, expected):
     Test parsing of ISO dates assumed as UTC when not specified.
     """
     result = parse_datetime(value)
-    assert (result and to_rfc3339(result)) == (expected or None)
+    assert (result and datetime_rfc3339(result)) == (expected or None)
 
 
 def test_find_datetimes():
@@ -2917,7 +2917,7 @@ def test_find_datetimes():
     Test that nested date-times and interval bounds are found while open ends and other strings are ignored.
     """
     value = {"a": ["2024-01-02T00:00:00Z/..", "text"], "b": {"c": "2024-01-01/2024-01-03"}, "d": 1}
-    found = [to_rfc3339(dt) for dt in find_datetimes(value)]
+    found = [datetime_rfc3339(dt) for dt in find_datetimes(value)]
     assert found == [
         "2024-01-02T00:00:00.000000Z",
         "2024-01-01T00:00:00.000000Z",
@@ -2943,11 +2943,11 @@ def test_find_datetimes_ignores_excessive_nesting():
         (datetime(2024, 1, 2, 3, 4, 5), "2024-01-02T03:04:05.000000Z"),
     ],
 )
-def test_to_rfc3339_nullable_and_naive_datetime(value, expected):
+def test_datetime_rfc3339_nullable_and_naive_datetime(value, expected):
     """
     Tests that datetime serialization preserves supplied strings and assumes UTC for naive datetimes.
     """
-    assert to_rfc3339(value) == expected
+    assert datetime_rfc3339(value) == expected
 
 
 def test_get_value_bbox_nested_geojson_and_invalid_coordinates():

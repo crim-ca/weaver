@@ -14,9 +14,10 @@ The ``items`` sub-directory mimics the ``/collections/{collectionID}/items`` and
     - https://github.com/crim-ca/weaver/issues/683 (Collection Output)
     - https://github.com/crim-ca/weaver/issues/103 (STAC metadata)
     - https://github.com/crim-ca/weaver/issues/910 (``file:checksum`` and ``file:byte_order``)
-    - https://github.com/stac-extensions/processing
-    - https://github.com/stac-extensions/application
-    - https://github.com/stac-extensions/file
+    - `STAC Processing Extension <https://github.com/stac-extensions/processing>`_
+    - `STAC Application Extension <https://github.com/stac-extensions/application>`_
+    - `STAC File Extension <https://github.com/stac-extensions/file>`_
+    - `STAC VCS Extension <https://github.com/stac-extensions/vcs>`_
 """
 import json
 import logging
@@ -43,6 +44,7 @@ from weaver.provenance import ProvenanceFormat, ProvenancePathType
 from weaver.transform.tiff import Tiff
 from weaver.utils import (
     compute_file_checksum,
+    datetime_rfc3339,
     find_datetimes,
     get_any_id,
     get_any_value,
@@ -57,8 +59,7 @@ from weaver.utils import (
     merge_bbox,
     now,
     parse_datetime,
-    request_extra,
-    to_rfc3339
+    request_extra
 )
 from weaver.wps.utils import get_wps_output_dir, get_wps_output_url, map_wps_output_location
 from weaver.wps_restapi import swagger_definitions as sd
@@ -223,8 +224,6 @@ def get_file_bbox(file_path, media_type=None):
 class JobCollection(object):
     """
     Builder of the :term:`STAC` :term:`Collection` and :term:`Items <Item>` that represent the results of a :term:`Job`.
-
-    Derived metadata is cached for this builder. Regeneration uses a new instance to resolve updated results.
     """
 
     def __init__(self, job, settings, results, process=None):
@@ -266,9 +265,9 @@ class JobCollection(object):
         self.process_url = job.process_url(self.settings)
         self.weaver_url = get_weaver_url(self.settings)
         self.prov_enabled = asbool(self.settings.get("weaver.cwl_prov", True))
-        self.finished = to_rfc3339(job.finished or now())
-        self.started = to_rfc3339(job.started or job.created)
-        self.created = to_rfc3339(job.created)
+        self.finished = datetime_rfc3339(job.finished or now())
+        self.started = datetime_rfc3339(job.started or job.created)
+        self.created = datetime_rfc3339(job.created)
         self.asset_documents = {}  # type: Dict[str, JSON]
 
     def item_url(self, item_id):
@@ -412,17 +411,6 @@ class JobCollection(object):
         return False
 
     @cached_property
-    def geo_output_ids(self):
-        # type: () -> List[str]
-        """
-        Identifies geo-like output arrays that can determine the :term:`Item` count.
-        """
-        return [
-            out_id for out_id, result in self.results.items()
-            if isinstance(result, list) and self.is_geospatial_result(out_id, result)
-        ]
-
-    @cached_property
     def item_count(self):
         # type: () -> int
         """
@@ -432,7 +420,10 @@ class JobCollection(object):
             out_id: len(result)
             for out_id, result in self.results.items() if isinstance(result, list)
         }
-        geo_lengths = {out_id: array_lengths[out_id] for out_id in self.geo_output_ids}
+        geo_lengths = {
+            out_id: length for out_id, length in array_lengths.items()
+            if self.is_geospatial_result(out_id, self.results[out_id])
+        }
         if not geo_lengths:
             return 1
         length_matches = {
@@ -495,14 +486,17 @@ class JobCollection(object):
             return {"datetime": self.finished}
         start, end = min(times), max(times)
         if start == end:
-            return {"datetime": to_rfc3339(start)}
-        return {"datetime": None, "start_datetime": to_rfc3339(start), "end_datetime": to_rfc3339(end)}
+            return {"datetime": datetime_rfc3339(start)}
+        return {"datetime": None, "start_datetime": datetime_rfc3339(start), "end_datetime": datetime_rfc3339(end)}
 
     @cached_property
     def processing_properties(self):
         # type: () -> JSON
         """
-        Generates the fields of the :term:`STAC` *Processing* extension.
+        Generates the fields of the :term:`STAC` Processing Extension.
+
+        .. seealso::
+            `STAC Processing Extension <https://github.com/stac-extensions/processing>`_
         """
         proc_id = self.job.process
         provider = self.job.service
@@ -527,7 +521,10 @@ class JobCollection(object):
     def _make_processing_properties(self, output_ids):
         # type: (Any) -> JSON
         """
-        Adds output-specific lineage to the shared *Processing* extension properties.
+        Adds output-specific lineage to the shared :term:`STAC` Processing Extension properties.
+
+        .. seealso::
+            `STAC Processing Extension <https://github.com/stac-extensions/processing>`_
         """
         props = deepcopy(self.processing_properties)
         if output_ids:
@@ -540,7 +537,10 @@ class JobCollection(object):
     def processing_parameters(self):
         # type: () -> JSON
         """
-        Resolves named execution inputs for the Processing Extension expression parameters.
+        Resolves named execution inputs for the :term:`STAC` Processing Extension expression parameters.
+
+        .. seealso::
+            `STAC Processing Extension <https://github.com/stac-extensions/processing>`_
         """
         parameters = {}  # type: JSON
         for in_id, in_val in self.inputs.items():
@@ -562,7 +562,11 @@ class JobCollection(object):
     def processing_expression(self):
         # type: () -> Optional[JSON]
         """
-        Generates the *Processing* extension expression using the :term:`Process` description and submitted inputs.
+        Generates the :term:`STAC` Processing Extension expression using the :term:`Process` description and submitted
+        inputs.
+
+        .. seealso::
+            `STAC Processing Extension <https://github.com/stac-extensions/processing>`_
         """
         if self.process is None:
             return None
@@ -582,7 +586,10 @@ class JobCollection(object):
     def application_properties(self):
         # type: () -> JSON
         """
-        Generates the fields of the :term:`STAC` *Application* extension.
+        Generates the fields of the :term:`STAC` Application Extension.
+
+        .. seealso::
+            `STAC Application Extension <https://github.com/stac-extensions/application>`_
         """
         if not isinstance(self.package, dict):
             return {}
@@ -593,7 +600,7 @@ class JobCollection(object):
         return props
 
     @cached_property
-    def reference_links(self):
+    def links(self):
         # type: () -> List[Link]
         """
         Generates links to the :term:`Job`, :term:`Process`, server and :term:`Provenance` references.
@@ -660,7 +667,11 @@ class JobCollection(object):
     def make_reference_asset(self, item, title, output_id=None):
         # type: (JSON, str, Optional[str]) -> JSON
         """
-        Generates a referenced :term:`Asset` with the corresponding *Processing* and *File* extension metadata.
+        Generates a referenced :term:`Asset` with the corresponding :term:`STAC` Processing and File Extension metadata.
+
+        .. seealso::
+            - `STAC Processing Extension <https://github.com/stac-extensions/processing>`_
+            - `STAC File Extension <https://github.com/stac-extensions/file>`_
         """
         href = get_any_value(item, data=False)
         media_type = self.get_media_type(item)
@@ -899,7 +910,7 @@ class JobCollection(object):
             )
             for output_id in output_ids
         )
-        links.extend(deepcopy(self.reference_links))
+        links.extend(deepcopy(self.links))
         return {
             "type": "Feature",
             "stac_version": STAC_VERSION,
@@ -932,7 +943,7 @@ class JobCollection(object):
                 dt = parse_datetime(item["properties"].get(field) or "")
                 if dt:
                     times.append(dt)
-        interval = [to_rfc3339(min(times)), to_rfc3339(max(times))] if times else [None, None]
+        interval = [datetime_rfc3339(min(times)), datetime_rfc3339(max(times))] if times else [None, None]
         return {"spatial": {"bbox": [bbox]}, "temporal": {"interval": [interval]}}
 
     @cached_property
@@ -995,7 +1006,7 @@ class JobCollection(object):
                            ContentType.APP_GEOJSON, id=item_id)
             for item_id in self.items
         )
-        links.extend(deepcopy(self.reference_links))
+        links.extend(deepcopy(self.links))
         description = (process.description if process is not None else None) or ""
         description = f"Results of Job [{self.job.id}] from Process [{proc_title}]. {description}".strip()
         app_props = self.application_properties

@@ -17,7 +17,7 @@ from weaver.execute import ExecuteMode, ExecuteResponse
 from weaver.formats import ContentType, repr_json
 from weaver.processes.constants import ProcessSchema
 from weaver.provenance import ProvenanceFormat
-from weaver.utils import load_file, parse_datetime, to_rfc3339
+from weaver.utils import datetime_rfc3339, load_file, parse_datetime
 from weaver.wps_restapi import swagger_definitions as sd
 
 if TYPE_CHECKING:
@@ -138,7 +138,7 @@ class TestJobCollectionStac(WpsConfigBase):
                 items.append(json.load(stream))
 
         dt = collection["extent"]["temporal"]["interval"][0][0]
-        assert to_rfc3339(parse_datetime(dt)) == dt, "Job time must be a valid RFC-3339 datetime."
+        assert datetime_rfc3339(parse_datetime(dt)) == dt, "Job time must be a valid RFC-3339 datetime."
 
         wildfires = os.path.join(TRANSFORM_PATH, "wildfires.tif")
         dubai = os.path.join(TRANSFORM_PATH, "dubai.tif")

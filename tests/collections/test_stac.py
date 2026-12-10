@@ -306,7 +306,6 @@ class TestSTACCollection:
                 collection, "is_geospatial_result", wraps=collection.is_geospatial_result,
             ) as classify:
                 assert collection.item_count == 2
-                assert collection.geo_output_ids == ["geo"]
                 assert collection.item_count == 2
                 assert classify.call_count == 2
             with mock.patch.object(collection, "get_result_extent", wraps=collection.get_result_extent) as extent:
@@ -595,9 +594,9 @@ class TestSTACCollection:
                 "geo": ("point.json", json.dumps({"type": "Point", "coordinates": [1, 2]})),
             })
             results["geo"]["type"] = ContentType.APP_JSON
-            collection = JobCollection(job, settings, {"geo": [results["geo"]]})
-            assert collection.geo_output_ids == ["geo"]
-            assert collection.extents["geo"] == [([1.0, 2.0, 1.0, 2.0], [])]
+            collection = JobCollection(job, settings, {"geo": [results["geo"], results["geo"]]})
+            assert collection.item_count == 2
+            assert collection.extents["geo"] == [([1.0, 2.0, 1.0, 2.0], [])] * 2
 
     @pytest.mark.collection
     def test_single_datetime_and_output_description(self):
@@ -930,7 +929,7 @@ class TestSTACCollection:
             job.inputs = deepcopy(inputs)
             collection = JobCollection(job, self.make_settings(tmp), {})
             assert collection.processing_parameters == {"data": {"href": file_input["href"]}}
-            input_links = [link for link in collection.reference_links if link["rel"] == "derived_from"]
+            input_links = [link for link in collection.links if link["rel"] == "derived_from"]
             assert input_links[0]["href"] == file_input["href"]
             assert input_links[0]["type"] == ContentType.APP_GEOJSON
             assert job.inputs == inputs
