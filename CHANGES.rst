@@ -21,6 +21,8 @@ Changes:
   (relates to `opengeospatial/ogcapi-processes#640 <https://github.com/opengeospatial/ogcapi-processes/pull/640>`_).
 - Add ``OPTIONS`` operation on ``/processes/{processId}`` with ``Allow`` and ``Accept-Patch`` headers
   (resolves `#1165 <https://github.com/crim-ca/weaver/issues/1165>`_).
+- Add support of ``Prefer: return=representation`` on `Process` deploy (``POST``), replace (``PUT``) and update (``PATCH``)
+  operations to return the full `Process` description with ``Preference-Applied`` header.
 
 Fixes:
 ------

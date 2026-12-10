@@ -51,8 +51,9 @@ from weaver.exceptions import (
     ServiceNotFound,
     log_unhandled_exceptions
 )
+from weaver.execute import ExecuteReturnPreference, parse_prefer_header_return
 from weaver.formats import ContentType, clean_media_type_format, repr_json
-from weaver.processes.constants import PACKAGE_EXTENSIONS
+from weaver.processes.constants import PACKAGE_EXTENSIONS, ProcessSchema
 from weaver.processes.convert import get_field, normalize_ordered_io, set_field
 from weaver.processes.types import ProcessType
 from weaver.store.base import StoreJobs, StoreProcesses, StoreServices
@@ -1590,7 +1591,28 @@ def deploy_process_from_payload(payload, container, overwrite=False):  # pylint:
         http_cls = HTTPOk
     else:
         http_cls = HTTPCreated
+    data, headers = apply_return_representation(process, container, data, headers)
     return http_cls(json=data, headers=headers)
+
+
+def apply_return_representation(process, container, data, headers):
+    # type: (Process, Union[AnySettingsContainer, AnyRequestType], JSON, Dict[str, str]) -> Tuple[JSON, Dict[str, str]]
+    """
+    Replaces the response body by the full :term:`Process` description with ``Prefer: return=representation``.
+
+    Applies to the creation, replacement and update operations of a :term:`Process`, as defined by
+    OGC API - Common - Part 5 (``/req/return-resource-representation-in-response``).
+    Otherwise, the minimal response body (summary) is preserved.
+    When the preference is applied, the ``Preference-Applied`` header is added to the response.
+    """
+    request = container if hasattr(container, "body") else None
+    request_headers = getattr(request, "headers", None)
+    if not request_headers or parse_prefer_header_return(request_headers) != ExecuteReturnPreference.REPRESENTATION:
+        return data, headers
+    headers = dict(headers)
+    headers["Preference-Applied"] = f"return={ExecuteReturnPreference.REPRESENTATION}"
+    headers["Vary"] = "Accept, Prefer"
+    return process.offering(ProcessSchema.OGC, request=request), headers
 
 
 def _save_deploy_process(process, override, container):
@@ -2052,7 +2074,8 @@ def update_process_metadata(request):
         "processSummary": process_summary,
         "links": new_process.links(request),
     }
-    return HTTPOk(json=data)
+    data, headers = apply_return_representation(new_process, request, data, {})
+    return HTTPOk(json=data, headers=headers)
 
 
 def parse_wps_process_config(config_entry):

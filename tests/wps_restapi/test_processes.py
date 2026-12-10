@@ -265,6 +265,92 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         response = self.app.options("/processes/does-not-exist", expect_errors=True)
         assert response.status_code == 404
 
+    @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
+    def test_replace_process_id_mismatch_rejected(self):
+        """
+        Tests [OGC API Common Part 5] that a resource identifier conflicting with the path is rejected or ignored.
+
+        .. seealso::
+            - ``/req/create-replace-delete/put-rid``
+            - ``/req/update/rid``
+        """
+        process_id = "test-rid-process"
+        cwl, _ = self.deploy_process_CWL_direct(ContentType.APP_JSON, process_id=process_id, version="1.0.0")
+        data = copy.deepcopy(cwl)
+        data["id"] = "other-process-id"
+        data["version"] = "2.0.0"
+        resp = self.app.put_json(f"/processes/{process_id}", params=data, headers=self.json_headers,
+                                 expect_errors=True)
+        assert resp.status_code == 400
+
+        resp = self.app.patch_json(f"/processes/{process_id}", params={"id": "other-process-id", "title": "new"},
+                                   headers=self.json_headers, expect_errors=True)
+        assert resp.status_code == 200  # identifier in update document is ignored (allowed alternative to reject)
+        resp = self.app.get(f"/processes/{process_id}", headers=self.json_headers)
+        assert resp.json["id"] == process_id
+
+    @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
+    def test_replace_process_not_found(self):
+        """
+        Tests [OGC API Common Part 5] that replacing a nonexisting resource not supporting PUT creation fails.
+
+        .. seealso::
+            - ``/req/create-replace-delete/put-rid-exception``
+        """
+        cwl = self.get_cwl_docker_python_version(cwl_version="v1.0", process_id="test-rid-missing")
+        resp = self.app.put_json("/processes/test-rid-missing", params=cwl, headers=self.json_headers,
+                                 expect_errors=True)
+        assert resp.status_code == 404
+
+    @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
+    def test_deploy_replace_update_prefer_return_representation(self):
+        """
+        Tests [OGC API Common Part 5] that ``Prefer: return=representation`` returns the full process description.
+
+        .. seealso::
+            - ``/req/return-resource-representation-in-response/response``
+            - ``/req/return-resource-representation-in-response/preference-applied``
+        """
+        process_id = "test-prefer-return"
+        headers = {"Content-Type": ContentType.APP_JSON, "Accept": ContentType.APP_JSON}
+        prefer = {"Prefer": "return=representation"}
+        cwl = self.get_cwl_docker_python_version(cwl_version="v1.0", process_id=process_id)
+        cwl["cwlVersion"] = "v1.0"
+
+        resp = self.app.post_json("/processes", params=cwl, headers=headers)
+        assert resp.status_code == 201
+        assert "processSummary" in resp.json
+        assert "Preference-Applied" not in resp.headers
+
+        resp = self.app.patch_json(f"/processes/{process_id}", params={"title": "minimal"}, headers=headers)
+        assert resp.status_code == 200
+        assert "processSummary" in resp.json
+        assert "Preference-Applied" not in resp.headers
+
+        resp = self.app.patch_json(f"/processes/{process_id}", params={"title": "full"}, headers={**headers, **prefer})
+        assert resp.status_code == 200
+        assert resp.headers["Preference-Applied"] == "return=representation"
+        assert resp.json["id"] == process_id
+        assert resp.json["title"] == "full"
+        assert "processSummary" not in resp.json
+
+        cwl["version"] = "2.0.0"
+        resp = self.app.put_json(f"/processes/{process_id}", params=cwl, headers={**headers, **prefer})
+        assert resp.status_code == 201
+        assert resp.headers["Preference-Applied"] == "return=representation"
+        assert resp.json["id"] == process_id
+        assert resp.json["version"] == "2.0.0"
+        assert "processSummary" not in resp.json
+
+        cwl["id"] = "test-prefer-return-new"
+        resp = self.app.post_json("/processes", params=cwl, headers={**headers, **prefer})
+        assert resp.status_code == 201
+        assert resp.headers["Preference-Applied"] == "return=representation"
+        assert resp.json["id"] == "test-prefer-return-new"
+
     def get_process_deploy_template(self, process_id=None, cwl=None, schema=ProcessSchema.OLD):
         # type: (Optional[str], Optional[CWL], ProcessSchemaType) -> JSON
         """

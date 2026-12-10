@@ -215,9 +215,9 @@ class GenericApiRoutesTestCase(WpsConfigBase):
 
     @pytest.mark.oap_part2
     @pytest.mark.oac_part5
-    def test_conformance_common_part5_options(self):
+    def test_conformance_common_part5(self):
         """
-        Tests [OGC API Common Part 5] that conformance of implemented ``OPTIONS`` requirements is advertised.
+        Tests [OGC API Common Part 5] that conformance of implemented requirements is advertised.
         """
         resp = self.app.get(sd.api_conformance_service.path, params={"category": "all"}, headers=self.json_headers)
         assert resp.status_code == 200
@@ -230,6 +230,14 @@ class GenericApiRoutesTestCase(WpsConfigBase):
             "/req/create-replace-delete/options-response",
             "/req/create-replace-delete/options-accept-post",
             "/req/update/options-accept-patch",
+            "/conf/create-replace-delete/replace-rid",
+            "/conf/create-replace-delete/replace-exceptions",
+            "/conf/update/update-rid",
+            "/req/create-replace-delete/put-rid",
+            "/req/create-replace-delete/put-rid-exception",
+            "/req/update/rid",
+            "/conf/return-resource-representation-in-response/prefer",
+            "/req/return-resource-representation-in-response/response",
         ]:
             assert f"{base}{ref}" in conformance
 
