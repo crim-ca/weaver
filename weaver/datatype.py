@@ -1691,10 +1691,9 @@ class Job(Base, LoggerHandler):
                 "type": ContentType.TEXT_HTML,
             })
         if self_link in ["status", None]:
-            job_links.extend([
+            job_links.append(
                 {"href": job_list, "rel": "collection", "title": "List of submitted jobs."},  # IANA
-                {"href": sd.OGC_API_PROC_PROFILE_JOB_DESC_URI, "rel": "profile", "title": "Job response profile."},
-            ])
+            )
 
         if self.status in JOB_STATUS_CATEGORIES[StatusCategory.FINISHED]:
             job_status = map_status(self.status)
