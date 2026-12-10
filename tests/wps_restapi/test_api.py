@@ -203,6 +203,7 @@ class GenericApiRoutesTestCase(WpsConfigBase):
         assert set(operation["tags"]) == {sd.TAG_PROCESSES, sd.TAG_GETCAPABILITIES, sd.TAG_DEPLOY}
 
     @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
     def test_openapi_includes_process_options(self):
         """
         Tests [OGC API Common Part 5] that the process OPTIONS operation is included in OpenAPI.
@@ -213,6 +214,7 @@ class GenericApiRoutesTestCase(WpsConfigBase):
         assert set(operation["tags"]) == {sd.TAG_PROCESSES, sd.TAG_DESCRIBEPROCESS, sd.TAG_DEPLOY}
 
     @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
     def test_conformance_common_part5_options(self):
         """
         Tests [OGC API Common Part 5] that conformance of implemented ``OPTIONS`` requirements is advertised.

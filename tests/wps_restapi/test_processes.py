@@ -226,6 +226,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert listing.headers["Vary"] == "Accept, Prefer"
 
     @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
     def test_options_process_mutable(self):
         """
         Tests [OGC API Common Part 5] that mutable process OPTIONS advertises all CRUD methods and ``Accept-Patch``.
@@ -244,6 +245,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert response.headers["Vary"] == "Accept, Prefer"
 
     @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
     def test_options_process_immutable(self):
         """
         Tests [OGC API Common Part 5] that immutable process OPTIONS only advertises read operations.
@@ -258,6 +260,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert "Accept-Patch" not in response.headers
 
     @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
     def test_options_process_not_found(self):
         response = self.app.options("/processes/does-not-exist", expect_errors=True)
         assert response.status_code == 404
