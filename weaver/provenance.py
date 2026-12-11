@@ -474,7 +474,7 @@ class WeaverResearchObject(ResearchObject):
 
         return prov_profile
 
-    def add_result_members(self, results):
+    def add_collection_members(self, results):
         # type: (Dict[str, Any]) -> None
         """
         Adds the result file entities as members of the :term:`Job` results and their :term:`Collection`.

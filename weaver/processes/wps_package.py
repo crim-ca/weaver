@@ -1990,7 +1990,7 @@ class WpsPackage(Process):
         # type: (RuntimeContext, Optional[CWL_Results]) -> None
         if runtime_context.research_obj:
             if results:
-                runtime_context.research_obj.add_result_members(results)
+                runtime_context.research_obj.add_collection_members(results)
             # perform packaging of the workflow
             packed_wf_str = repr_json(self.package, force_string=True, indent=2)
             packed_workflow(runtime_context.research_obj, packed_wf_str)

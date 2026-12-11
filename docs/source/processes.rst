@@ -3461,7 +3461,7 @@ The ``vcs`` links identify application source repositories when ``codeRepository
         ``processing-expression``, the :term:`CWL` package using two ``application`` links
         (``?f=json`` and ``?f=yaml`` with ``application/cwl+json`` and ``application/cwl+yaml`` media-types),
         submitted inputs using ``application-input``, source code, URL inputs using ``derived_from``,
-        provenance using ``has_provenance`` with the ``http://www.w3.org/ns/prov#`` ``profile``, results,
+        provenance using ``has_provenance`` with ``profile="http://www.w3.org/ns/prov#"``, results,
         outputs, and logs.
       - Connects documents to relevant execution, process, application, input, provenance, and result resources.
 

@@ -291,7 +291,7 @@ def test_prov_value():
 
 
 @pytest.mark.prov
-def test_research_object_result_members():
+def test_research_object_collection_members():
     settings = {"weaver.url": "https://example.com/weaver", "weaver.wps_restapi_collection": "true"}
     job = Job(task_id="a3d7d7a1-6c5e-4f3b-9b83-2a3b1f3a8c11")
     job_urn = job.uuid.urn
@@ -306,7 +306,7 @@ def test_research_object_result_members():
     ro.settings = settings
     ro.prov_document = document
 
-    ro.add_result_members({"output": {"location": "file:///tmp/out.txt"}, "literal": "value", "empty": []})
+    ro.add_collection_members({"output": {"location": "file:///tmp/out.txt"}, "literal": "value", "empty": []})
 
     results_url = job.results_url(settings)
     member_id = f"{job_urn}:results:output"
