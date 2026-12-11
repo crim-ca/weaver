@@ -90,7 +90,7 @@ def get_conformance(category, settings):
         f"{ows_wps2}/",
         f"{ows_wps2}/req/service/binding/rest-json/core",
         f"{ows_wps2}/req/service/binding/rest-json/oas30",  # /ows/wps?...&f=json
-        # f"{ows_wps2}/req/service/binding/rest-json/html",
+        f"{ows_wps2}/req/service/binding/rest-json/html",
     ] if ows_wps_enabled else []
 
     ogcapi_common1 = "http://www.opengis.net/spec/ogcapi-common-1/1.0"
