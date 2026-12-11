@@ -1663,8 +1663,6 @@ def make_link_header(
     Parameter names are specifically selected to allow direct unpacking from the dictionary representation.
     Otherwise, a dictionary can be passed as the first parameter, allowing other parameters to act as override values.
     Extra parameters may be passed as extra keyword arguments.
-    Parameters whose names contain characters such as '*' not allowed in Python identifiers
-    may also be passed by using a dictionary for the first parameter.
     Alternatively, all parameters can be supplied individually.
 
     .. note::
