@@ -14,6 +14,7 @@ Changes:
 --------
 - Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
   error responses with a JSON body matching the problem details structure.
+- Advertise the *OGC API - Common - Part 1* problem details recommendation for API error responses.
 - Align the `OGC API - Processes - Part 2: Deploy, Replace, Undeploy (DRU)
   <https://docs.ogc.org/DRAFTS/20-044.html>`_
   ``conformsTo`` requirements, recommendations, permissions and conformance class URIs with the reorganized definitions

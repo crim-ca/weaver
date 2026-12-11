@@ -90,7 +90,7 @@ def get_conformance(category, settings):
         f"{ows_wps2}/",
         f"{ows_wps2}/req/service/binding/rest-json/core",
         f"{ows_wps2}/req/service/binding/rest-json/oas30",  # /ows/wps?...&f=json
-        # ows_wps2 + "/req/service/binding/rest-json/html"
+        # f"{ows_wps2}/req/service/binding/rest-json/html",
     ] if ows_wps_enabled else []
 
     ogcapi_common1 = "http://www.opengis.net/spec/ogcapi-common-1/1.0"
@@ -123,17 +123,17 @@ def get_conformance(category, settings):
     ] if ogcapi_proc_html else []) + [
         f"{ogcapi_common1}/rec/core/json",
         f"{ogcapi_common1}/rec/core/link-header",
-        # FIXME: error details (for all below: https://github.com/crim-ca/weaver/issues/320)
-        # ogcapi_common1 + "/rec/core/problem-details",
-        # ogcapi_common1 + "/rec/core/query-param-capitalization",
-        # ogcapi_common1 + "/rec/core/query-param-value-special",
+        f"{ogcapi_common1}/rec/core/problem-details",
+        # FIXME: pending query parameter recommendations (https://github.com/crim-ca/weaver/issues/320)
+        # f"{ogcapi_common1}/rec/core/query-param-capitalization",
+        # f"{ogcapi_common1}/rec/core/query-param-value-special",
         # FIXME: https://github.com/crim-ca/weaver/issues/112 (language/translate)
-        # ogcapi_common1 + "/rec/core/string-i18n",
+        # f"{ogcapi_common1}/rec/core/string-i18n",
         f"{ogcapi_common1}/req/collections",
-        # ogcapi_common1 + "/req/collections/collection-definition",
-        # ogcapi_common1 + "/req/collections/src-md-op",
-        # ogcapi_common1 + "/req/collections/src-md-success",
-        # ogcapi_common1 + "/req/collections/rc-bbox-collection-response",
+        # f"{ogcapi_common1}/req/collections/collection-definition",
+        # f"{ogcapi_common1}/req/collections/src-md-op",
+        # f"{ogcapi_common1}/req/collections/src-md-success",
+        # f"{ogcapi_common1}/req/collections/rc-bbox-collection-response",
         f"{ogcapi_common1}/req/collections/rc-bbox-unsupported",
         f"{ogcapi_common1}/req/collections/rc-datetime-collection-response",
         f"{ogcapi_common1}/req/collections/rc-datetime-definition",
@@ -143,27 +143,27 @@ def get_conformance(category, settings):
         f"{ogcapi_common1}/req/collections/rc-limit-collection-response",
         f"{ogcapi_common1}/req/collections/rc-links",
         # FIXME: https://github.com/crim-ca/weaver/issues/318
-        # ogcapi_common1 + "/rec/collections/rc-md-extent",
-        # ogcapi_common1 + "/rec/collections/rc-md-extent-single",
-        # ogcapi_common1 + "/rec/collections/rc-md-extent-extensions",
-        # ogcapi_common1 + "/req/collections/rc-md-items",
-        # ogcapi_common1 + "/rec/collections/rc-md-item-type",
-        # ogcapi_common1 + "/rec/collections/rc-md-items-descriptions",
-        # ogcapi_common1 + "/req/collections/rc-md-items-links",
-        # ogcapi_common1 + "/rec/collections/rc-md-op",
-        # ogcapi_common1 + "/rec/collections/rc-md-success",
-        # ogcapi_common1 + "/req/collections/rc-numberMatched"
-        # ogcapi_common1 + "/req/collections/rc-numberReturned"
-        # ogcapi_common1 + "/req/collections/rc-op",
-        # ogcapi_common1 + "/req/collections/rc-response",
-        # ogcapi_common1 + "/req/collections/rc-subset-collection-response"
-        # ogcapi_common1 + "/req/collections/rc-timeStamp",
+        # f"{ogcapi_common1}/rec/collections/rc-md-extent",
+        # f"{ogcapi_common1}/rec/collections/rc-md-extent-single",
+        # f"{ogcapi_common1}/rec/collections/rc-md-extent-extensions",
+        # f"{ogcapi_common1}/req/collections/rc-md-items",
+        # f"{ogcapi_common1}/rec/collections/rc-md-item-type",
+        # f"{ogcapi_common1}/rec/collections/rc-md-items-descriptions",
+        # f"{ogcapi_common1}/req/collections/rc-md-items-links",
+        # f"{ogcapi_common1}/rec/collections/rc-md-op",
+        # f"{ogcapi_common1}/rec/collections/rc-md-success",
+        # f"{ogcapi_common1}/req/collections/rc-numberMatched",
+        # f"{ogcapi_common1}/req/collections/rc-numberReturned",
+        # f"{ogcapi_common1}/req/collections/rc-op",
+        # f"{ogcapi_common1}/req/collections/rc-response",
+        # f"{ogcapi_common1}/req/collections/rc-subset-collection-response",
+        # f"{ogcapi_common1}/req/collections/rc-timeStamp",
         f"{ogcapi_common1}/req/core/http",
         f"{ogcapi_common1}/req/core/query-param-capitalization",
         f"{ogcapi_common1}/req/core/query-param-list-delimiter",
         f"{ogcapi_common1}/req/core/query-param-list-empty",
         f"{ogcapi_common1}/req/core/query-param-list-escape",
-        # ogcapi_common1 + "/req/core/query-param-name-unknown",
+        # f"{ogcapi_common1}/req/core/query-param-name-unknown",
         f"{ogcapi_common1}/req/core/query-param-value-boolean",
         f"{ogcapi_common1}/req/core/query-param-value-decimal",
         f"{ogcapi_common1}/req/core/query-param-value-double",
@@ -179,8 +179,8 @@ def get_conformance(category, settings):
         f"{ogcapi_common1}/req/json/definition",
         f"{ogcapi_common1}/req/landing-page",
         f"{ogcapi_common1}/req/oas30",  # OpenAPI 3.0
-        # ogcapi_common1 + "/req/simple-query",
-        # ogcapi_common1 + "/req/umd-collection",
+        # f"{ogcapi_common1}/req/simple-query",
+        # f"{ogcapi_common1}/req/umd-collection",
         f"{ogcapi_proc_core2}/conf/core",
         f"{ogcapi_proc_core1}/conf/core",
         f"{ogcapi_proc_core1}/conf/core/api-definition-op",
