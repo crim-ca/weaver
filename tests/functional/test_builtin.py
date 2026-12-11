@@ -520,9 +520,9 @@ class BuiltinAppTest(WpsConfigBase):
             "dateInput": datetime.datetime.utcnow().isoformat(),
             "doubleInput": 3.1416,
             "arrayInput": [1, 2, 3],
-            # all following objects MUST be under 'value' to form a 'qualifiedInputValue' (or nested objects for list)
-            # generic 'object' directly provided inline is forbidden (ie: 'inputValueNoObject')
-            # https://schemas.opengis.net/ogcapi/processes/part1/1.0/openapi/schemas/inlineOrRefData.yaml
+            # all following objects MUST be under 'value' to form a 'qualifiedValue' (or nested objects for list)
+            # generic 'object' directly provided inline is forbidden (ie: 'valueNoObject')
+            # https://schemas.opengis.net/ogcapi/processes/part1/1.0/openapi/schemas/inlineOrRefValue.yaml
             "complexObjectInput": {
                 "value": {
                     "property1": "abc",
@@ -547,7 +547,7 @@ class BuiltinAppTest(WpsConfigBase):
                     "mediaType": ContentType.APP_JSON,
                 }
             ],
-            # this is also considered a generic 'object' by OGC API that must be provided as 'qualifiedInputValue'
+            # this is also considered a generic 'object' by OGC API that must be provided as 'qualifiedValue'
             # however, we have special handling logic in Weaver since those measurements can be mapped to WPS I/O
             # which define similar properties for literal values
             "measureInput": {"value": {"measurement": 9.81, "uom": "m/s²"}},
