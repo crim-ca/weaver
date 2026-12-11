@@ -1613,7 +1613,8 @@ def apply_return_representation(process, container, data, headers):
     headers = dict(headers)
     headers["Preference-Applied"] = f"return={ExecuteReturnPreference.REPRESENTATION}"
     headers["Vary"] = "Accept, Prefer"
-    return process.offering(ProcessSchema.OGC, request=request), headers
+    body = process.offering(ProcessSchema.OGC, request=request)
+    return body, headers
 
 
 def _save_deploy_process(process, override, container):
