@@ -1654,6 +1654,7 @@ def make_link_header(
     title=None,     # type: Optional[str]
     charset=None,   # type: Optional[str]
     anchor=None,    # type: Optional[str]
+    profile=None,    # type: Optional[str]
     **kwargs,       # type: Optional[str]
 ):                  # type: (...) -> str
     """
@@ -1694,15 +1695,18 @@ def make_link_header(
         params["type"] = type
     if charset:
         params["charset"] = charset
+    if profile:
+        params["profile"] = profile
     if title:
         params["title"] = title
     if hreflang:
         params["hreflang"] = hreflang
     params.update(kwargs)
-    return "; ".join((f"<{target}>",
-                      *(f"{key}=\"{val}\""
-                        for key, val in params.items()
-                        if val)))
+    link_parts = [f"<{target}>"]
+    for key, val in params.items():
+        if val:
+            link_parts.append(f"{key}=\"{val}\"")
+    return "; ".join(link_parts)
 
 
 def parse_link_header(link_header):
