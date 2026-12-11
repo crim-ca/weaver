@@ -206,7 +206,7 @@ class GenericApiRoutesTestCase(WpsConfigBase):
     @pytest.mark.oac_part5
     def test_openapi_includes_process_options(self):
         """
-        Tests [OGC API Common Part 5] that the process OPTIONS operation is included in OpenAPI.
+        Tests OGC API Common Part 5 that the process ``OPTIONS`` operation is included in OpenAPI.
         """
         resp = self.app.get(sd.openapi_json_service.path, headers=self.json_headers)
         assert resp.status_code == 200
@@ -217,7 +217,7 @@ class GenericApiRoutesTestCase(WpsConfigBase):
     @pytest.mark.oac_part5
     def test_conformance_common_part5(self):
         """
-        Tests [OGC API Common Part 5] that conformance of implemented requirements is advertised.
+        Tests OGC API Common Part 5 that conformance of implemented requirements is advertised.
         """
         resp = self.app.get(sd.api_conformance_service.path, params={"category": "all"}, headers=self.json_headers)
         assert resp.status_code == 200
