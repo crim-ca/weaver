@@ -16,6 +16,8 @@ Changes:
   error responses with a JSON body matching the problem details structure.
 - Replace the ``/req/collection-input/referenced-collection`` conformance class by
   ``/req/collection-input/referencing`` to match the OGC API - Processes Part 1 Core v2.0 requirements.
+- Add the supported ``/req/collection-input/filtering`` and ``/req/collection-input/local-filtering`` conformance
+  classes.
 
 Fixes:
 ------
