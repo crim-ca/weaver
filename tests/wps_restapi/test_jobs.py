@@ -3811,6 +3811,7 @@ class WpsRestApiJobsTest(JobUtils):
         resp = self.app.get(path, params={"f": OutputFormat.XML}, expect_errors=True)
         assert resp.status_code == 410
 
+    @pytest.mark.html
     def test_job_status_html_success(self):
         job = self.job_info[0]
         assert job.status == Status.SUCCESSFUL, "Precondition invalid."
@@ -3857,6 +3858,7 @@ class WpsRestApiJobsTest(JobUtils):
             assert resp_head.content_type == resp_get.content_type
             assert resp_head.headers.get("Content-Length") == resp_get.headers.get("Content-Length"), path
 
+    @pytest.mark.html
     def test_job_status_head_html(self):
         job = self.job_info[0]
         path = sd.job_service.path.format(job_id=job.id)
@@ -3878,6 +3880,7 @@ class WpsRestApiJobsTest(JobUtils):
         assert resp_get.status_code >= 400
         assert resp_head.status_code == resp_get.status_code
 
+    @pytest.mark.html
     def test_job_status_html_failed(self):
         job = self.job_info[1]
         assert job.status == Status.FAILED, "Precondition invalid."
