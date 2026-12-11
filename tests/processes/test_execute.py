@@ -4,6 +4,7 @@ Unit tests for utility methods of :mod:`weaver.processes.execute`.
 For more in-depth execution tests, see ``tests.functional``.
 """
 import base64
+import contextlib
 import dataclasses
 import json
 import urllib.parse
@@ -13,18 +14,111 @@ from typing import TYPE_CHECKING, List, cast
 import mock
 import pytest
 from owslib.wps import BoundingBoxDataInput, ComplexDataInput, Input, Process
-from pyramid.httpexceptions import HTTPBadRequest, HTTPNotImplemented
+from pyramid.httpexceptions import HTTPBadRequest, HTTPNotAcceptable
 
 from tests.utils import MockedRequest
 from weaver.datatype import Job
+from weaver.execute import ExecuteMode, ExecuteResponse
 from weaver.formats import ContentEncoding, ContentType
 from weaver.processes.constants import WPS_BOUNDINGBOX_DATA, WPS_COMPLEX_DATA, WPS_LITERAL, WPS_CategoryType
-from weaver.processes.execution import parse_kvp_inputs_outputs, parse_wps_inputs, submit_job, submit_job_from_kvp
-from weaver.wps_restapi.swagger_definitions import OGC_API_PROC_BBOX_CRS
+from weaver.processes.execution import (
+    execute_process,
+    parse_kvp_bbox_value,
+    parse_kvp_inputs_outputs,
+    parse_wps_inputs,
+    submit_job_from_kvp,
+    validate_job_accept_profile
+)
+from weaver.status import Status
+from weaver.wps_restapi.swagger_definitions import OGC_API_PROC_BBOX_CRS, OGC_API_PROC_FORMAT_STAC_URI
 
 if TYPE_CHECKING:
     from weaver.processes.convert import OWS_Input_Type
     from weaver.typedefs import JSON
+
+
+@pytest.mark.parametrize(["value"], [["1,2,3"], ["1,a,3,4"], ["1,2,3,4,5"]])
+def test_parse_kvp_bbox_invalid(value):
+    """
+    Tests that malformed KVP bounding boxes report the expected coordinate requirements.
+    """
+    with pytest.raises(ValueError, match="Expected 4 or 6 comma-separated numeric coordinates"):
+        parse_kvp_bbox_value(value)
+
+
+@pytest.mark.parametrize(
+    ["response", "failure"],
+    [
+        (ExecuteResponse.COLLECTION, False),
+        (ExecuteResponse.COLLECTION, True),
+        (ExecuteResponse.LANDING_PAGE, False),
+        (ExecuteResponse.DOCUMENT, False),
+    ],
+)
+def test_execute_process_collection_generation_outcome(response, failure):
+    """
+    Tests that completed jobs generate requested collections without failing when collection publication fails.
+    """
+    job = Job(task_id=str(uuid.uuid4()), process="test", execution_response=response)
+    settings = {"weaver.url": "https://example.com", "weaver.wps_output_url": "https://example.com/outputs"}
+    store = mock.Mock()
+    store.fetch_by_id.return_value = job
+    store.update_job.side_effect = lambda updated: updated
+    database = mock.Mock()
+    database.get_store.return_value = store
+    execution = mock.Mock(
+        statusLocation="https://example.com/status.xml",
+        statusMessage="Complete",
+        request="",
+        response="",
+        percentCompleted=100,
+        processOutputs=[],
+    )
+    execution.isNotComplete.return_value = False
+    execution.isComplete.return_value = True
+    execution.isSucceeded.return_value = True
+    execution.getStatus.return_value = Status.SUCCEEDED
+    worker = mock.Mock()
+    worker.execute_job.return_value = execution
+    replacements = {
+        "get_registry": mock.Mock(),
+        "get_settings": settings,
+        "get_db": database,
+        "get_celery_process": mock.Mock(),
+        "load_pywps_config": None,
+        "notify_job_subscribers": None,
+        "fetch_wps_process": mock.Mock(identifier="test", processOutputs=[]),
+        "parse_wps_inputs": [],
+        "get_pywps_service": worker,
+        "get_wps_local_status_location": execution.statusLocation,
+        "check_wps_status": execution,
+        "make_results_relative": [],
+        "map_locations": None,
+        "collect_statistics": None,
+    }
+    with contextlib.ExitStack() as stack:
+        for name, value in replacements.items():
+            stack.enter_context(mock.patch(f"weaver.processes.execution.{name}", return_value=value))
+        stack.enter_context(mock.patch("weaver.processes.execution.wps_package.retrieve_package_job_log"))
+        stack.enter_context(mock.patch.object(Job, "cleanup"))
+        warning = stack.enter_context(mock.patch("weaver.processes.execution.LOGGER.warning"))
+        generate = stack.enter_context(mock.patch(
+            "weaver.processes.execution.save_job_collection",
+            side_effect=IOError("STAC publication failed") if failure else None,
+        ))
+        execute_process.push_request(id=str(uuid.uuid4()))
+        try:
+            assert execute_process.run(job.id, "https://example.com/wps") == Status.SUCCESSFUL
+        finally:
+            execute_process.pop_request()
+    if response == ExecuteResponse.DOCUMENT:
+        generate.assert_not_called()
+    else:
+        generate.assert_called_once_with(job, settings)
+    if failure:
+        warning.assert_called_once()
+        assert "Ignoring failure to generate collection" in warning.call_args[0][0]
+    assert job.finished is not None
 
 
 @dataclasses.dataclass
@@ -1323,56 +1417,39 @@ def test_kvp_format_precedence(f_param, format_param, expected_accept):
     assert expected_accept in req.headers["Accept"]
 
 
-# FIXME: remove when collection output supported (https://github.com/crim-ca/weaver/issues/683)
-def test_kvp_response_collection_validation():
+@pytest.mark.collection
+@pytest.mark.parametrize(["profile"], [["stac"], [OGC_API_PROC_FORMAT_STAC_URI]])
+def test_kvp_response_collection_with_profile_in_submission(profile):
     """
-    Validate that 'response=collection' raises HTTPNotImplemented.
-
-    The parameter is properly transferred to the body, but submit_job validates
-    it and raises an error since this feature is not yet implemented.
-    Related: https://github.com/crim-ca/weaver/issues/683
-    """
-    req = MockedRequest()
-    req.params = {"response": "collection"}
-    req.headers = {}
-
-    # Mock the body validation to return a simple body
-    with mock.patch("weaver.processes.execution.validate_job_json", return_value={"response": "collection"}):
-        with mock.patch("weaver.processes.execution.get_wps_output_context"):
-            with pytest.raises(HTTPNotImplemented) as exc_info:
-                submit_job(req, None)  # type: ignore
-
-    error_json = exc_info.value.json
-    assert "response=collection" in error_json.get("detail", "").lower()
-    assert "not yet supported" in error_json.get("detail", "").lower()
-
-
-# FIXME: remove when collection output supported (https://github.com/crim-ca/weaver/issues/683)
-def test_kvp_response_collection_in_submission():
-    """
-    Validate that response=collection from KVP is transferred to body and validated.
-
-    Ensures the complete flow: KVP -> body conversion -> validation -> error
+    Validate that ``response=collection`` and ``response[profile]`` from KVP are transferred to the execution body.
     """
     req = MockedRequest()
     req.params = {
         "response": "collection",
+        "response[profile]": profile,
+        "response[prefer]": "respond-async",
         "input1": "test-value",
     }
     req.headers = {}
 
-    # The KVP submission should convert params to body, then submit_job should validate
-    with mock.patch("weaver.processes.execution.validate_job_json") as mock_validate_json:
-        with mock.patch("weaver.processes.execution.get_wps_output_context"):
-            # Capture what body is generated
-            def capture_body(request):
-                data = cast("bytes", request.body).decode("utf-8")
-                return json.loads(data)
+    with mock.patch("weaver.processes.execution.submit_job", return_value=None):
+        submit_job_from_kvp(req, None)  # type: ignore
 
-            mock_validate_json.side_effect = capture_body
+    body = json.loads(cast("bytes", req.body).decode("utf-8"))
+    assert body["response"] == "collection"
+    assert body["profile"] == profile
 
-            with pytest.raises(HTTPNotImplemented) as exc_info:
-                submit_job_from_kvp(req, None)  # type: ignore
 
-    error_json = exc_info.value.json
-    assert "response=collection" in error_json.get("detail", "").lower()
+@pytest.mark.collection
+@pytest.mark.parametrize(["profile"], [["stac"], [OGC_API_PROC_FORMAT_STAC_URI]])
+def test_validate_job_accept_profile_collection_response(profile):
+    """
+    Validate that sync execution with a collection response accepts only collection profiles in ``Accept-Profile``.
+    """
+    headers = {"Accept-Profile": profile}
+    assert validate_job_accept_profile(headers, ExecuteMode.SYNC, ExecuteResponse.COLLECTION) == profile
+    with pytest.raises(HTTPNotAcceptable):
+        validate_job_accept_profile({"Accept-Profile": "https://example.com/other"}, ExecuteMode.SYNC,
+                                    ExecuteResponse.COLLECTION)
+    with pytest.raises(HTTPNotAcceptable):
+        validate_job_accept_profile(headers, ExecuteMode.SYNC, ExecuteResponse.DOCUMENT)

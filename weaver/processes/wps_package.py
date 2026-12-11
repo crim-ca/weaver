@@ -1986,9 +1986,11 @@ class WpsPackage(Process):
             loading_context.research_obj = ro
             runtime_context.research_obj = ro
 
-    def finalize_provenance(self, runtime_context):
-        # type: (RuntimeContext) -> None
+    def finalize_provenance(self, runtime_context, results=None):
+        # type: (RuntimeContext, Optional[CWL_Results]) -> None
         if runtime_context.research_obj:
+            if results:
+                runtime_context.research_obj.add_collection_members(results)
             # perform packaging of the workflow
             packed_wf_str = repr_json(self.package, force_string=True, indent=2)
             packed_workflow(runtime_context.research_obj, packed_wf_str)
@@ -2421,7 +2423,7 @@ class WpsPackage(Process):
             except Exception as exc:
                 raise self.exception_message(PackageExecutionError, exc, "Failed to save package outputs.")
             try:
-                self.finalize_provenance(runtime_context)
+                self.finalize_provenance(runtime_context, result)
             except Exception as exc:  # pragma: no cover  # only safeguard, it's good if this branch never occurs!
                 self.exception_message(
                     PackageExecutionError,

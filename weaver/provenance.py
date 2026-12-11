@@ -16,11 +16,13 @@ from prov.model import ProvDocument, ProvRelation
 
 from weaver.__meta__ import __version__ as weaver_version
 from weaver.base import Constants
+from weaver.collections.utils import collection_enabled
+from weaver.execute import ExecuteResponse
 from weaver.formats import ContentType, OutputFormat
-from weaver.utils import get_weaver_url
+from weaver.utils import get_path_kvp, get_weaver_url
 
 if TYPE_CHECKING:
-    from typing import Any, List, Optional, Set, Tuple, Union
+    from typing import Any, Dict, List, Optional, Set, Tuple, Union
     from uuid import UUID
 
     from cwltool.cwlprov.provenance_profile import ProvenanceProfile
@@ -34,6 +36,8 @@ if TYPE_CHECKING:
     AnyProvenanceFormat = Union[AnyContentType, "ProvenanceFormat"]
 
 LOGGER = getLogger(__name__)
+
+ORE_NAMESPACE = "http://www.openarchives.org/ore/terms/"
 
 
 class ProvenancePathType(Constants):
@@ -294,6 +298,7 @@ class WeaverResearchObject(ResearchObject):
         self.ro_uuid = job.uuid
         self.base_uri = f"arcp://uuid,{self.ro_uuid}/"
         self.settings = settings
+        self.prov_document = None  # type: Optional[ProvDocument]
 
     @staticmethod
     def sha1_uuid(document, identifier):
@@ -319,6 +324,7 @@ class WeaverResearchObject(ResearchObject):
             run_uuid=run_uuid,
         )
         document = prov_profile.document
+        self.prov_document = document
 
         # following agents are expected to exist (created by inherited class)
         user_uuid = self.orcid or cwl_prov_const.USER_UUID
@@ -423,6 +429,31 @@ class WeaverResearchObject(ResearchObject):
         # single-process jobs, but will unify in RDF or JSONLD)
         document.wasStartedBy(activity=job_activity, starter=wf_agent)
 
+        if collection_enabled(self.settings):
+            results_entity = document.entity(
+                f"{self.job.uuid.urn}:results",
+                {
+                    prov_const.PROV_TYPE: prov_const.PROV["Collection"],
+                    prov_const.PROV_LOCATION: self.job.results_url(self.settings),
+                    prov_const.PROV_LABEL: "Job Results",
+                }
+            )
+            collection_entity = document.entity(
+                f"{self.job.uuid.urn}:collection",
+                {
+                    prov_const.PROV_TYPE: prov_const.PROV["Collection"],
+                    prov_const.PROV_LOCATION: get_path_kvp(
+                        self.job.results_url(self.settings),
+                        response=ExecuteResponse.COLLECTION,
+                    ),
+                    prov_const.PROV_LABEL: "Job Results STAC Collection",
+                }
+            )
+            document.wasGeneratedBy(results_entity, job_activity)
+            document.wasGeneratedBy(collection_entity, job_activity)
+            document.alternateOf(collection_entity, results_entity)
+            document.add_namespace("ore", ORE_NAMESPACE)
+
         # NOTE: This is a somewhat fragile workaround for cwlprov
         # unconditionally creating the user agent as a Person.  The
         # intent of PROV is that records should be update-only to
@@ -442,6 +473,43 @@ class WeaverResearchObject(ResearchObject):
         document.used(activity=job_activity, entity=weaver_code_entity)
 
         return prov_profile
+
+    def add_collection_members(self, results):
+        # type: (Dict[str, Any]) -> None
+        """
+        Adds the result file entities as members of the :term:`Job` results and their :term:`Collection`.
+
+        Each result is also aggregated (``ore:aggregates``) by both entities for non-PROV parsers.
+
+        .. seealso::
+            - https://www.openarchives.org/ore/1.0/vocabulary#ore:aggregates
+            - https://www.w3.org/TR/prov-dm/#term-membership
+        """
+        document = self.prov_document
+        if document is None or not collection_enabled(self.settings):
+            return
+        results_uri = self.job.results_url(self.settings)
+        results_id = f"{self.job.uuid.urn}:results"
+        collection_id = f"{self.job.uuid.urn}:collection"
+        results_entity = document.get_record(results_id)[0]
+        collection_entity = document.get_record(collection_id)[0]
+        aggregates = document.valid_qualified_name("ore:aggregates")
+        for result_id, result in results.items():
+            values = result if isinstance(result, list) else [result]
+            if not any(isinstance(value, dict) and "location" in value for value in values):
+                continue
+            member = document.entity(
+                f"{self.job.uuid.urn}:results:{result_id}",
+                {
+                    prov_const.PROV_TYPE: prov_const.PROV["Entity"],
+                    prov_const.PROV_LOCATION: f"{results_uri}/{result_id}",
+                    prov_const.PROV_LABEL: f"Job Result '{result_id}'",
+                }
+            )
+            document.wasGeneratedBy(member, document.get_record(f"{self.job.uuid.urn}")[0])
+            for parent in (results_entity, collection_entity):
+                document.hadMember(parent, member)
+                parent.add_attributes([(aggregates, member.identifier)])
 
     def resolve_user(self):
         # type: () -> Tuple[str, str]

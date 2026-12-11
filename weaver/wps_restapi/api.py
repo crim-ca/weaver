@@ -107,6 +107,8 @@ def get_conformance(category, settings):
     ogcapi_proc_enabled = asbool(settings.get("weaver.wps_restapi", True))
     ogcapi_proc_html = asbool(settings.get("weaver.wps_restapi_html", True))
     ogcapi_proc_prov = asbool(settings.get("weaver.cwl_prov", True))
+    ogcapi_proc_collection = asbool(settings.get("weaver.job_collection", True))
+    ogcapi_proc_collection_api = bool(settings.get("weaver.job_collection_stac_api_public_url"))
     ogcapi_proc_conformance = ([
         f"{ogcapi_common}/conf/core",
         f"{ogcapi_common}/per/core/additional-link-relations",
@@ -452,14 +454,30 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_core2}/req/collection-input",
         f"{ogcapi_proc_core2}/req/collection-input/collection-access",
         f"{ogcapi_proc_core2}/req/collection-input/referenced-collection",
-        # FIXME: Collection Outputs (https://github.com/crim-ca/weaver/issues/683)
-        # f"{ogcapi_proc_core2}/req/collection-output",
-        # f"{ogcapi_proc_core2}/req/collection-output/collection-response",
-        # f"{ogcapi_proc_core2}/req/collection-output/data-access-mechanisms",
-        # f"{ogcapi_proc_core2}/req/collection-output/landing-page",
-        # f"{ogcapi_proc_core2}/req/collection-output/landing-page-response",
-        # f"{ogcapi_proc_core2}/req/collection-output/response-query-parameter",
+    ] + (([
+        f"{ogcapi_proc_core2}/conf/collection-output",
+    ] + ([
+        f"{ogcapi_proc_core2}/conf/collection-output/data-access-mechanisms",
+    ] if ogcapi_proc_collection_api else []) + [
+        f"{ogcapi_proc_core2}/conf/collection-output/response-definition",
+        f"{ogcapi_proc_core2}/conf/collection-output/response-output-many-grouped",
+        f"{ogcapi_proc_core2}/conf/collection-output/response-output-many-results",
+        f"{ogcapi_proc_core2}/conf/collection-output/response-profile",
+        f"{ogcapi_proc_core2}/conf/collection-output/response-unsupported",
+        f"{ogcapi_proc_core2}/req/collection-output",
+        f"{ogcapi_proc_core2}/req/collection-output/collection-response",
+    ] + ([
+        f"{ogcapi_proc_core2}/req/collection-output/data-access-mechanisms",
+        f"{ogcapi_proc_core2}/req/collection-output/landing-page",
+        f"{ogcapi_proc_core2}/req/collection-output/landing-page-response",
+    ] if ogcapi_proc_collection_api else []) + [
+        f"{ogcapi_proc_core2}/req/collection-output/response-output-many-grouped",
+        f"{ogcapi_proc_core2}/req/collection-output/response-output-many-results",
+        f"{ogcapi_proc_core2}/req/collection-output/response-profile",
+        f"{ogcapi_proc_core2}/req/collection-output/response-definition",
+        f"{ogcapi_proc_core2}/req/collection-output/response-unsupported",
         # f"{ogcapi_proc_core2}/per/collection-output/expiry",
+    ]) if ogcapi_proc_collection else []) + [
         # FIXME: Collection 'properties'
         #  (https://github.com/crim-ca/weaver/issues/750, PR https://github.com/crim-ca/weaver/pull/752)
         # f"{ogcapi_proc_core2}/req/input-fields-modifiers/derived-fields",
@@ -619,29 +637,6 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_part4}/req/job-management/update-patch-op",
         f"{ogcapi_proc_part4}/req/job-management/update-response",
         f"{ogcapi_proc_part4}/req/job-management/update-response-locked",
-    ] + ([
-        f"{ogcapi_proc_part5}/conf/provenance",
-        f"{ogcapi_proc_part5}/req/provenance",
-        f"{ogcapi_proc_part5}/req/provenance/prov-get-op",
-        f"{ogcapi_proc_part5}/req/provenance/prov-response",
-        f"{ogcapi_proc_part5}/req/provenance/prov-missing",
-        f"{ogcapi_proc_part5}/req/provenance/prov-unsupported-format",
-        f"{ogcapi_proc_part5}/req/provenance/prov-content-namespaces",
-        f"{ogcapi_proc_part5}/req/provenance/prov-content-job-entity",
-        f"{ogcapi_proc_part5}/req/provenance/prov-content-process-entity",
-        f"{ogcapi_proc_part5}/req/provenance/prov-content-job-activity",
-        f"{ogcapi_proc_part5}/req/provenance/prov-content-input-entity",
-        f"{ogcapi_proc_part5}/req/provenance/prov-content-result-entity",
-        f"{ogcapi_proc_part5}/req/provenance/prov-content-collection-entity",
-        f"{ogcapi_proc_part5}/req/provenance/prov-content-file-entity",
-        f"{ogcapi_proc_part5}/rec/provenance/prov-job-status-link",
-        f"{ogcapi_proc_part5}/rec/provenance/prov-content-type-json",
-        f"{ogcapi_proc_part5}/rec/provenance/prov-content-data-entity",
-        f"{ogcapi_proc_part5}/rec/provenance/prov-content-timing",
-        f"{ogcapi_proc_part5}/rec/provenance/prov-content-software-agent",
-        f"{ogcapi_proc_part5}/rec/provenance/prov-content-associations",
-        f"{ogcapi_proc_part5}/per/provenance/prov-content-negotiation",
-    ] if ogcapi_proc_prov else []) + [
         # OGC API - Processes - Part 5: Provenance and Profiles, 'metadata-profiles' conformance class
         # (see https://github.com/opengeospatial/ogcapi-processes/pull/637)
         f"{ogcapi_proc_part5}/conf/metadata-profiles",
@@ -665,16 +660,36 @@ def get_conformance(category, settings):
         # f"{ogcapi_proc_part5}/req/metadata-profiles/query-content",
         f"{ogcapi_proc_part5}/req/metadata-profiles/query-compression",
         f"{ogcapi_proc_part5}/req/metadata-profiles/unsupported-metadata-encoding",
-    ] + [
+    ] + ([
+        f"{ogcapi_proc_part5}/conf/provenance",
+        f"{ogcapi_proc_part5}/req/provenance",
+        f"{ogcapi_proc_part5}/req/provenance/prov-get-op",
+        f"{ogcapi_proc_part5}/req/provenance/prov-response",
+        f"{ogcapi_proc_part5}/req/provenance/prov-missing",
+        f"{ogcapi_proc_part5}/req/provenance/prov-unsupported-format",
+        f"{ogcapi_proc_part5}/req/provenance/prov-content-namespaces",
+        f"{ogcapi_proc_part5}/req/provenance/prov-content-job-entity",
+        f"{ogcapi_proc_part5}/req/provenance/prov-content-process-entity",
+        f"{ogcapi_proc_part5}/req/provenance/prov-content-job-activity",
+        f"{ogcapi_proc_part5}/req/provenance/prov-content-input-entity",
+        f"{ogcapi_proc_part5}/req/provenance/prov-content-result-entity",
+        f"{ogcapi_proc_part5}/req/provenance/prov-content-collection-entity",
+        f"{ogcapi_proc_part5}/req/provenance/prov-content-file-entity",
+        f"{ogcapi_proc_part5}/rec/provenance/prov-job-status-link",
+        f"{ogcapi_proc_part5}/rec/provenance/prov-content-type-json",
+        f"{ogcapi_proc_part5}/rec/provenance/prov-content-data-entity",
+        f"{ogcapi_proc_part5}/rec/provenance/prov-content-timing",
+        f"{ogcapi_proc_part5}/rec/provenance/prov-content-software-agent",
+        f"{ogcapi_proc_part5}/rec/provenance/prov-content-associations",
+        f"{ogcapi_proc_part5}/per/provenance/prov-content-negotiation",
+    ] if ogcapi_proc_prov else []) + [
         # OGC API - Processes - 'Part 6: Versioning' (unofficial)
         # (see https://github.com/opengeospatial/ogcapi-processes/pull/578)
-        f"{ogcapi_proc_part6}/rec/versioning/replace-response-links"
-    ] + [
+        f"{ogcapi_proc_part6}/rec/versioning/replace-response-links",
         # FIXME: employ 'weaver.wps_restapi.quotation.utils.check_quotation_supported' to add below conditionally
         # FIXME: https://github.com/crim-ca/weaver/issues/156  (billing/quotation)
         # https://github.com/opengeospatial/ogcapi-processes/tree/master/extensions/billing
         # https://github.com/opengeospatial/ogcapi-processes/tree/master/extensions/quotation
-        # FIXME: (CWL App Package) https://github.com/crim-ca/weaver/issues/294
         f"{ogcapi_proc_apppkg}/conf/app",
         f"{ogcapi_proc_apppkg}/req/app",
         f"{ogcapi_proc_apppkg}/conf/app/cmd-line",
@@ -685,22 +700,18 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_apppkg}/req/app/registry",
         f"{ogcapi_proc_apppkg}/conf/app-stage-in",
         f"{ogcapi_proc_apppkg}/req/app-stage-in",
-        # FIXME: Support for STAC metadata (https://github.com/crim-ca/weaver/issues/103)
-        # f"{ogcapi_proc_apppkg}/conf/app/stac-input",
-        # f"{ogcapi_proc_apppkg}/req/app/stac-input",
+        f"{ogcapi_proc_apppkg}/conf/app/stac-input",
+        f"{ogcapi_proc_apppkg}/req/app/stac-input",
         f"{ogcapi_proc_apppkg}/conf/app-stage-out",
         f"{ogcapi_proc_apppkg}/req/app-stage-out",
-        # f"{ogcapi_proc_apppkg}/req/app/stac-out",
-        # f"{ogcapi_proc_apppkg}/conf/app/stac-out",
-        # f"{ogcapi_proc_apppkg}/rec/app/stac-out-metadata",
-        # f"{ogcapi_proc_apppkg}/rec/conf/stac-out-metadata",
+        f"{ogcapi_proc_apppkg}/req/app/stac-out",
+        f"{ogcapi_proc_apppkg}/conf/app/stac-out",
+        f"{ogcapi_proc_apppkg}/rec/app/stac-out-metadata",
+        f"{ogcapi_proc_apppkg}/rec/conf/stac-out-metadata",
         f"{ogcapi_proc_apppkg}/conf/app-pck",
         f"{ogcapi_proc_apppkg}/req/app-pck",
-        # FIXME: Support embedded step definition in CWL (https://github.com/crim-ca/weaver/issues/56)
-        #   Allow definition of a '$graph' with list of Workflow + >=1 CommandLineTool all together
-        #   see: https://docs.ogc.org/bp/20-089r1.html#toc28
-        # f"{ogcapi_proc_apppkg}/conf/app-pck/cwl",
-        # f"{ogcapi_proc_apppkg}/req/app-pck/cwl",
+        f"{ogcapi_proc_apppkg}/conf/app-pck/cwl",
+        f"{ogcapi_proc_apppkg}/req/app-pck/cwl",
         f"{ogcapi_proc_apppkg}/req/app-pck/clt",
         f"{ogcapi_proc_apppkg}/req/app-pck/wf",
         f"{ogcapi_proc_apppkg}/req/app-pck/wf-inputs",
@@ -708,13 +719,15 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_apppkg}/rec/app-pck/fan-out",
         f"{ogcapi_proc_apppkg}/conf/app-pck-stage-in",
         f"{ogcapi_proc_apppkg}/req/app-pck-stage-in",
-        # FIXME: Support for STAC metadata (https://github.com/crim-ca/weaver/issues/103)
-        #   not sure about requirement: "staging of EO products SHALL be of type 'Directory'."
+        # FIXME: Support CWL custom types (https://github.com/crim-ca/weaver/issues/861)
+        #   The ``app-pck-stage-in`` STAC requirements are not supported and will never be.
+        #   Specific custom CWL Record types for STAC should be employed instead of the generic ``Directory``
+        #   that is not specific to STAC use cases.
         # f"{ogcapi_proc_apppkg}/req/app-pck-stage-in/clt-stac",
         # f"{ogcapi_proc_apppkg}/req/app-pck-stage-in/wf-stac",
         f"{ogcapi_proc_apppkg}/conf/app-pck-stage-out",
         f"{ogcapi_proc_apppkg}/req/app-pck-stage-out",
-        # f"{ogcapi_proc_apppkg}/req/app-pck-stage-out/output-stac"
+        f"{ogcapi_proc_apppkg}/req/app-pck-stage-out/output-stac",
         f"{ogcapi_proc_apppkg}/conf/plt",
         f"{ogcapi_proc_apppkg}/req/plt",
         f"{ogcapi_proc_apppkg}/req/plt/api",
@@ -722,12 +735,11 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_apppkg}/req/plt/file",
         f"{ogcapi_proc_apppkg}/conf/plt-stage-in",
         f"{ogcapi_proc_apppkg}/req/plt-stage-in",
-        # FIXME: Support for STAC metadata (https://github.com/crim-ca/weaver/issues/103)
-        # f"{ogcapi_proc_apppkg}/req/plt-stage-in/input-stac",
-        # f"{ogcapi_proc_apppkg}/req/plt-stage-in/stac-stage",
+        f"{ogcapi_proc_apppkg}/req/plt-stage-in/input-stac",
+        f"{ogcapi_proc_apppkg}/req/plt-stage-in/stac-stage",
         f"{ogcapi_proc_apppkg}/conf/plt-stage-out",
         f"{ogcapi_proc_apppkg}/req/plt-stage-out",
-        # f"{ogcapi_proc_apppkg}/req/plt-stage-out/stac-stage",
+        f"{ogcapi_proc_apppkg}/req/plt-stage-out/stac-stage",
     ]) if ogcapi_proc_enabled else []
 
     conformance = ows_wps_conformance + ogcapi_proc_conformance

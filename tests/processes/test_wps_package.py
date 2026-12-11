@@ -32,7 +32,7 @@ from pywps.inout.storage.file import FileStorageBuilder
 from pywps.validator import emptyvalidator, get_validator
 from pywps.validator.mode import MODE
 
-from tests.functional import TEST_DATA_ROOT
+from tests.resources import RESOURCES_PATH
 from tests.utils import assert_equal_any_order
 from weaver.datatype import Job, Process
 from weaver.exceptions import PackageExecutionError, PackageTypeError
@@ -1087,7 +1087,7 @@ def test_wps_package_make_outputs_file_array_with_format(ctype, cwl_ns_fmt, cwl_
         cwl_out_test_array = []
         for _ in range(3):
             test_file = os.path.join(tmpdir, "test.nc")
-            shutil.copyfile(os.path.join(TEST_DATA_ROOT, "test.nc"), test_file)
+            shutil.copyfile(os.path.join(RESOURCES_PATH, "test.nc"), test_file)
             cwl_out_file = {
                 "class": PACKAGE_FILE_TYPE,
                 "location": f"file://{test_file}",

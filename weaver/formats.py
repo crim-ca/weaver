@@ -98,8 +98,14 @@ class ContentType(Constants):
     APP_OWL_XML = "application/owl+xml"
     APP_FORM = "application/x-www-form-urlencoded"
     APP_GEOJSON = "application/geo+json"
+    APP_GEOPACKAGE = "application/geopackage+sqlite3"
+    APP_GML = "application/gml+xml"
+    APP_KML = "application/vnd.google-earth.kml+xml"
+    APP_KMZ = "application/vnd.google-earth.kmz"
+    APP_LAS = "application/vnd.las"
+    APP_LAZ = "application/vnd.laszip"
+    APP_XYZ = "application/x-xyz"       # raw 3D points / LiDAR
     APP_VDN_GEOJSON = "application/vnd.geo+json"
-    APP_OGC_GEOTIFF = "application/tiff; application=geotiff"  # legacy
     APP_GZIP = "application/gzip"
     APP_HDF5 = "application/x-hdf5"
     APP_JSON = "application/json"
@@ -124,14 +130,15 @@ class ContentType(Constants):
     APP_X_YAML = "application/x-yaml"   # legacy
     TEXT_X_YAML = "text/x-yaml"         # deprecated
     TEXT_YAML = "text/yaml"             # deprecated
-    APP_XYZ = "application/x-xyz"       # raw 3D points / LiDAR
     APP_ZIP = "application/zip"
     APP_ZARR = "application/vnd.zarr"                  # directory-based store, any version
     APP_ZARR_V2 = "application/vnd.zarr; version=2"
     APP_ZARR_V3 = "application/vnd.zarr; version=3"
     APP_ZARR_ZIP = "application/zarr+zip"              # zipped store, distinct from plain application/zip
     IMAGE_GEOTIFF = "image/tiff; subtype=geotiff"
+    APP_OGC_GEOTIFF = "application/tiff; application=geotiff"  # legacy
     IMAGE_OGC_GEOTIFF = "image/tiff; application=geotiff"
+    IMAGE_STAC_GEOTIFF = "image/vnd.stac.geotiff"  # deprecated
     IMAGE_COG = "image/tiff; application=geotiff; profile=cloud-optimized"
     IMAGE_TIFF = "image/tiff"
     IMAGE_JPEG = "image/jpeg"
@@ -155,7 +162,7 @@ class ContentType(Constants):
 
     # special handling
     ANY_NETCDF = {APP_NETCDF, APP_X_NETCDF}
-    ANY_TIFF = {IMAGE_GEOTIFF, IMAGE_OGC_GEOTIFF, APP_OGC_GEOTIFF, IMAGE_COG, IMAGE_TIFF}
+    ANY_TIFF = {IMAGE_GEOTIFF, APP_OGC_GEOTIFF, IMAGE_OGC_GEOTIFF, IMAGE_STAC_GEOTIFF, IMAGE_COG, IMAGE_TIFF}
     # legacy types are equivalent to the official ones, but never selected when resolving media-types
     ANY_LEGACY = {APP_OGC_GEOTIFF, APP_JPEG2000}
     ANY_GEOJSON = {APP_GEOJSON, APP_VDN_GEOJSON}
