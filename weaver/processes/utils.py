@@ -98,6 +98,7 @@ if TYPE_CHECKING:
         AnyVersion,
         CWL,
         FileSystemPathType,
+        HeadersType,
         JSON,
         Literal,
         NotRequired,
@@ -1341,7 +1342,7 @@ def parse_process_deploy_content(
 
 
 def deploy_process_from_payload(payload, container, overwrite=False):  # pylint: disable=R1260,too-complex
-    # type: (Union[JSON, str], Union[AnySettingsContainer, AnyRequestType], Union[bool, Process]) -> HTTPException
+    # type: (Union[JSON, str], AnySettingsContainer, Union[bool, Process]) -> HTTPException
     """
     Deploy the process after resolution of all references and validation of the parameters from payload definition.
 
@@ -1596,7 +1597,7 @@ def deploy_process_from_payload(payload, container, overwrite=False):  # pylint:
 
 
 def apply_return_representation(process, container, data, headers):
-    # type: (Process, Union[AnySettingsContainer, AnyRequestType], JSON, Dict[str, str]) -> Tuple[JSON, Dict[str, str]]
+    # type: (Process, AnySettingsContainer, JSON, HeadersType) -> Tuple[JSON, HeadersType]
     """
     Replaces the response body by the full :term:`Process` description with ``Prefer: return=representation``.
 
@@ -1647,7 +1648,7 @@ def _save_deploy_process(process, override, container):
 
 def _deploy_process_multi_cwl(
     cwl_packages,       # type: List[CWL]
-    container,          # type: Union[AnySettingsContainer, AnyRequestType]
+    container,          # type: AnySettingsContainer
     overwrite,          # type: Union[bool, Process]
     descriptions=None,  # type: Optional[Dict[Optional[str], JSON]]
 ):                      # type: (...) -> HTTPException
