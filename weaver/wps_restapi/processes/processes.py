@@ -58,7 +58,7 @@ def options_processes(request):
     """
     Returns the methods supported by the process listing and deployment endpoint.
     """
-    # Common Part 5 'options-response' requires 200, but 204 is employed (no body), see ogcapi-features#1137
+    # FIXME: Common Part 5 'options-response' requires 200, but 204 is employed (no body), see ogcapi-features#1137
     # https://github.com/opengeospatial/ogcapi-features/issues/1137
     return HTTPNoContent(headers={
         "Allow": "GET, POST, OPTIONS",
@@ -77,7 +77,7 @@ def options_local_process(request):
     Immutable processes only allow reading their description.
     """
     process = get_process(request=request)
-    # Common Part 5 'options-response' requires 200, but 204 is employed (no body), see ogcapi-features#1137
+    # FIXME: Common Part 5 'options-response' requires 200, but 204 is employed (no body), see ogcapi-features#1137
     # https://github.com/opengeospatial/ogcapi-features/issues/1137
     if not process.mutable:
         return HTTPNoContent(headers={"Allow": "GET, OPTIONS", "Vary": "Accept, Prefer"})
