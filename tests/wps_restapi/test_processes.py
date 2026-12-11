@@ -69,6 +69,7 @@ from weaver.processes.constants import (
     CWL_REQUIREMENT_CUDA_NAME,
     ProcessSchema
 )
+from weaver.processes.convert import normalize_ordered_io
 from weaver.processes.types import ProcessType
 from weaver.processes.utils import deploy_process_from_payload
 from weaver.processes.wps_testing import WpsTestProcess
@@ -2732,13 +2733,12 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert package["class"] == "Workflow"
         assert package["cwlVersion"] == "v1.2"
 
-        def by_id(items):
-            # stored package can represent inputs/outputs/steps as either mapping or list with explicit 'id'
-            return items if isinstance(items, dict) else {item["id"]: item for item in items}
-
-        assert "message" in by_id(package["inputs"])
-        assert "result" in by_id(package["outputs"])
-        assert by_id(package["steps"])["tool_step"]["run"] == "w-nested-tool"
+        inputs = {item["id"] for item in normalize_ordered_io(package["inputs"])}
+        outputs = {item["id"] for item in normalize_ordered_io(package["outputs"])}
+        steps = {item["id"]: item for item in normalize_ordered_io(package["steps"])}
+        assert "message" in inputs
+        assert "result" in outputs
+        assert steps["tool_step"]["run"] == "w-nested-tool"
         tool_package = self.get_application_package("w-nested-tool")
         assert tool_package["class"] == "CommandLineTool"
 
