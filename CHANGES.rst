@@ -21,9 +21,6 @@ Changes:
 - Add the supported ``/req/oas/completeness``, ``/req/oas/definition``, ``/req/oas/exceptions-codes``,
   ``/req/oas/oas-impl`` and ``/req/oas30/oas-definition`` conformance classes of
   `OGC API - Processes Part 1 Core v2.0`.
-- Rename schema references ``inputValueNoObject``, ``qualifiedInputValue`` and ``inlineOrRefData`` to
-  ``valueNoObject``, ``qualifiedValue`` and ``inlineOrRefValue`` respectively to follow
-  `OGC API - Processes Part 1 Core v2.0`.
 - Return HTTP 404 instead of 400 for failed job results to respect the
   ``/req/core/job-results-exception/results-not-available`` requirement of `OGC API - Processes Part 1 Core v2.0`.
 

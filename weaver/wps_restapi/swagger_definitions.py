@@ -5052,7 +5052,7 @@ class ExecuteInputFile(AnyOfKeywordSchema):
     ]
 
 
-# https://github.com/opengeospatial/ogcapi-processes/blob/master/openapi/schemas/processes-core/valueNoObject.yaml
+# https://github.com/opengeospatial/ogcapi-processes/blob/master/openapi/schemas/processes-core/inputValueNoObject.yaml
 # Any literal value directly provided inline in input mapping.
 #
 #   {"inputs": {"<id>": <literal-data>}}
@@ -5103,7 +5103,7 @@ class ExecuteInputInlineBoundingBox(BoundingBoxObject):
 
 
 class ExecuteInputInlineValue(OneOfKeywordSchema):
-    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/valueNoObject.yaml"
+    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/inputValueNoObject.yaml"
     _one_of = [
         ExecuteInputInlineLiteral(),
         ExecuteInputInlineBoundingBox(),
@@ -5150,12 +5150,12 @@ class ExecuteInputAnyObjectValue(OneOfKeywordSchema):
 
 
 class ExecuteInputQualifiedLiteralValue(Format):  # default 'mediaType: text/plain'
-    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/qualifiedValue.yaml"
+    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/qualifiedInputValue.yaml"
     value = ExecuteInputInlineValue()
 
 
 class ExecuteInputQualifiedAnyObjectValue(Format):
-    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/qualifiedValue.yaml"
+    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/qualifiedInputValue.yaml"
     value = ExecuteInputAnyObjectValue()    # can be anything, including literal value, array of them, nested object
     mediaType = MediaType(default=ContentType.APP_JSON, example=ContentType.APP_JSON)  # override default for object
 
@@ -5171,15 +5171,15 @@ class ExecuteInputQualifiedValue(OneOfKeywordSchema):
     ]
 
 
-# https://github.com/opengeospatial/ogcapi-processes/blob/master/openapi/schemas/processes-core/inlineOrRefValue.yaml
+# https://github.com/opengeospatial/ogcapi-processes/blob/master/openapi/schemas/processes-core/inlineOrRefData.yaml
 #
 #   oneOf:
-#     - $ref: "valueNoObject.yaml"     # in OGC-API spec, includes a generic array
-#     - $ref: "qualifiedValue.yaml"
+#     - $ref: "inputValueNoObject.yaml"     # in OGC-API spec, includes a generic array
+#     - $ref: "qualifiedInputValue.yaml"
 #     - $ref: "link.yaml"
 #
 class ExecuteInputInlineOrRefData(OneOfKeywordSchema):
-    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/inlineOrRefValue.yaml"
+    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/inlineOrRefData.yaml"
     _one_of = [
         ExecuteInputInlineValue(),          # <inline-value> (literal, bbox, measurement)
         ExecuteInputQualifiedValue(),       # {"value": <anything>, "mediaType": "<>", "schema": <OAS link or object>}
@@ -5193,7 +5193,7 @@ class ExecuteInputArrayValues(ExtendedSequenceSchema):
     item_value = ExecuteInputInlineOrRefData()
 
 
-# combine 'inlineOrRefValue' and its 'array[inlineOrRefValue]' variants to simplify 'ExecuteInputAny' definition
+# combine 'inlineOrRefData' and its 'array[inlineOrRefData]' variants to simplify 'ExecuteInputAny' definition
 class ExecuteInputData(OneOfKeywordSchema, StrictMappingSchema):
     description = "Execute data definition of the input."
     _one_of = [
@@ -5207,10 +5207,10 @@ class ExecuteInputData(OneOfKeywordSchema, StrictMappingSchema):
 #   inputs:
 #     additionalProperties:           # this is the below 'variable=<input-id>'
 #       oneOf:
-#       - $ref: "inlineOrRefValue.yaml"
+#       - $ref: "inlineOrRefData.yaml"
 #       - type: array
 #         items:
-#           $ref: "inlineOrRefValue.yaml"
+#           $ref: "inlineOrRefData.yaml"
 #
 # depend on 'StrictMappingSchema' such that any unmapped "additionalProperties"
 # caused by the nested schema to fail validation is refused in the final mapping
@@ -7180,10 +7180,10 @@ class JobOutputs(OneOfKeywordSchema):
 
 
 # implement only literal parts from following schemas:
-# https://github.com/opengeospatial/ogcapi-processes/blob/master/openapi/schemas/processes-core/valueNoObject.yaml
-# https://github.com/opengeospatial/ogcapi-processes/blob/master/openapi/schemas/processes-core/inlineOrRefValue.yaml
+# https://github.com/opengeospatial/ogcapi-processes/blob/master/openapi/schemas/processes-core/inputValueNoObject.yaml
+# https://github.com/opengeospatial/ogcapi-processes/blob/master/openapi/schemas/processes-core/inlineOrRefData.yaml
 # Other parts are implemented separately with:
-#   - 'ValueFormatted' (qualifiedValue)
+#   - 'ValueFormatted' (qualifiedInputValue)
 #   - 'ResultBoundingBox' (bbox)
 #   - 'ResultReference' (link)
 class ResultLiteral(AnyLiteralType):
@@ -7195,7 +7195,7 @@ class ResultLiteralList(ExtendedSequenceSchema):
 
 
 class ValueFormatted(ResultFormat):
-    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/qualifiedValue.yaml"
+    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/qualifiedInputValue.yaml"
     _schema_include_deserialize = False
     value = AnyValueOAS(
         example="<xml><data>test</data></xml>",
@@ -7225,7 +7225,7 @@ class ResultReferenceList(ExtendedSequenceSchema):
 
 
 class ResultData(OneOfKeywordSchema):
-    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/inlineOrRefValue.yaml"
+    _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/inlineOrRefData.yaml"
     _one_of = [
         # must place formatted value first since both value/format fields are simultaneously required
         # other classes require only one of the two, and therefore are more permissive during schema validation
