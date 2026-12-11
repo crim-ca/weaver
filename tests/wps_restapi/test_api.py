@@ -213,6 +213,14 @@ class GenericApiRoutesTestCase(WpsConfigBase):
         operation = resp.json["paths"][sd.process_service.path]["options"]
         assert set(operation["tags"]) == {sd.TAG_PROCESSES, sd.TAG_DESCRIBEPROCESS, sd.TAG_DEPLOY}
 
+    def test_openapi_process_patch_content_types(self):
+        """
+        Tests that metadata update request media types are exposed in OpenAPI.
+        """
+        response = self.app.get(sd.openapi_json_service.path, headers=self.json_headers)
+        operation = response.json["paths"][sd.process_service.path]["patch"]
+        assert set(operation["requestBody"]["content"]) == set(sd.PatchProcessContentType.validator.choices)
+
     @pytest.mark.oap_part2
     @pytest.mark.oac_part5
     def test_conformance_common_part5(self):

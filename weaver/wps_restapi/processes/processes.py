@@ -83,7 +83,7 @@ def options_local_process(request):
         return HTTPNoContent(headers={"Allow": "GET, OPTIONS", "Vary": "Accept, Prefer"})
     return HTTPNoContent(headers={
         "Allow": "GET, PUT, PATCH, DELETE, OPTIONS",
-        "Accept-Patch": ContentType.APP_JSON,
+        "Accept-Patch": ", ".join(sorted(sd.PatchProcessContentType.validator.choices)),
         "Vary": "Accept, Prefer",
     })
 
@@ -302,6 +302,7 @@ def put_local_process(request):
 @sd.process_service.patch(
     tags=[sd.TAG_PROCESSES, sd.TAG_DEPLOY],
     schema=sd.PatchProcessEndpoint(),
+    content_type=sd.PatchProcessContentType.validator.choices,
     renderer=OutputFormat.JSON,
     response_schemas=sd.patch_process_responses,
 )

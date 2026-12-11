@@ -4343,6 +4343,28 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert resp.status_code == 400
         assert resp.json["title"] == "Failed process parameter update."
 
+    @parameterized.expand([ContentType.APP_JSON, ContentType.APP_XML, ContentType.APP_YAML])
+    @pytest.mark.oac_part5
+    @pytest.mark.oap_part2
+    def test_update_process_content_type(self, content_type):
+        """
+        Tests that metadata updates accept the request encodings advertised by ``OPTIONS``.
+        """
+        process_id = "test-update-content-type"
+        self.deploy_process_CWL_direct(ContentType.APP_JSON, process_id=process_id)
+        path = f"/processes/{process_id}"
+        options = self.app.options(path)
+        supported = content_type in options.headers["Accept-Patch"].split(", ")
+        response = self.app.patch(
+            path,
+            params=json.dumps({"title": "Updated title"}),
+            headers={**self.json_headers, "Content-Type": content_type},
+            expect_errors=True,
+        )
+        assert response.status_code == (200 if supported else 415)
+        if supported:
+            assert response.json["processSummary"]["title"] == "Updated title"
+
     def test_update_process_latest_valid(self):
         """
         Update the current process revision with new metadata (making it an older revision and new one becomes latest).

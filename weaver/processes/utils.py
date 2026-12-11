@@ -2056,7 +2056,11 @@ def update_process_metadata(request):
     Desired new version can be eiter specified explicitly in request payload, or will be guessed accordingly to
     detected changes to be applied.
     """
-    data = parse_process_deploy_content(request, content_schema=sd.PatchProcessBodySchema)
+    data = parse_process_deploy_content(
+        request,
+        content_schema=sd.PatchProcessBodySchema,
+        content_type_schema=sd.PatchProcessContentType,
+    )
     old_process = get_process(request=request)
     new_process = copy.deepcopy(old_process)
     update_level = _apply_process_metadata(new_process, data)

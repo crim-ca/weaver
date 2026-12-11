@@ -27,6 +27,8 @@ Changes:
   operations to return the full `Process` description with ``Preference-Applied`` header.
 - Add support of ``Prefer: return=minimal`` and ``return=representation`` on the ``GET /processes`` listing
   as equivalents of the ``detail`` query parameter (explicit ``detail`` takes precedence).
+- Centralize process metadata update request media types in ``PatchProcessContentType`` for parsing,
+  endpoint validation, OpenAPI documentation and ``Accept-Patch`` discovery.
 
 Fixes:
 ------
