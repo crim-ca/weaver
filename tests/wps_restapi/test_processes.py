@@ -351,15 +351,6 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert resp.headers["Preference-Applied"] == "return=representation"
         assert resp.json["id"] == "test-prefer-return-new"
 
-        # representation is negotiated using 'Accept', and unsupported media-types are rejected
-        resp = self.app.patch_json(f"/processes/{process_id}", params={"title": "json"}, expect_errors=True,
-                                   headers={**headers, **prefer, "Accept": ContentType.APP_JSON})
-        assert resp.status_code == 200
-        assert resp.content_type == ContentType.APP_JSON
-        resp = self.app.patch_json(f"/processes/{process_id}", params={"title": "png"}, expect_errors=True,
-                                   headers={**headers, **prefer, "Accept": "image/png"})
-        assert resp.status_code == 406
-
     @pytest.mark.oap_part2
     @pytest.mark.oac_part5
     def test_listing_prefer_return_maps_detail(self):

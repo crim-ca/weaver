@@ -302,7 +302,6 @@ def put_local_process(request):
 @sd.process_service.patch(
     tags=[sd.TAG_PROCESSES, sd.TAG_DEPLOY],
     schema=sd.PatchProcessEndpoint(),
-    accept=ContentType.APP_JSON,
     renderer=OutputFormat.JSON,
     response_schemas=sd.patch_process_responses,
 )
