@@ -814,7 +814,7 @@ def get_job_outputs(request):
     outputs["links"] = job.links(request, self_link="outputs")
     outputs = sd.JobOutputsBody().deserialize(outputs)
     resp = HTTPOk(json=outputs)
-    for link in job.links():
+    for link in outputs["links"]:
         resp.headers.add("Link", make_link_header(link))
     return resp
 
@@ -955,10 +955,7 @@ def get_job_results(request):
     Retrieve the results of a job.
     """
     job = get_job(request)
-    resp = get_job_results_response(job, container=request)
-    for link in job.links():
-        resp.headers.add("Link", make_link_header(link))
-    return resp
+    return get_job_results_response(job, container=request)
 
 
 @sd.provider_results_index_service.get(
