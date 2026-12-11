@@ -18,6 +18,7 @@ from pyramid.settings import asbool
 
 from weaver.database import get_db
 from weaver.exceptions import ProcessNotFound, ServiceException, log_unhandled_exceptions
+from weaver.execute import ExecuteReturnPreference, parse_prefer_header_return
 from weaver.formats import (
     ContentType,
     OutputFormat,
@@ -130,7 +131,16 @@ def get_processes(request):
         })
 
     links = asbool(params.get("links", True))
-    detail = asbool(params.get("detail", True))
+    prefer_return = parse_prefer_header_return(request.headers)
+    prefer_applied = []
+    if "detail" in request.params:
+        detail = asbool(params["detail"])
+    elif prefer_return in [ExecuteReturnPreference.MINIMAL, ExecuteReturnPreference.REPRESENTATION]:
+        # 'detail' query is the equivalent of 'Prefer: return', and takes precedence when both are provided
+        detail = prefer_return == ExecuteReturnPreference.REPRESENTATION
+        prefer_applied.append(f"return={prefer_return}")
+    else:
+        detail = True
     ignore = asbool(params.get("ignore", True))
     if guess_target_format(request) == ContentType.TEXT_HTML:
         detail = ignore = True
@@ -206,7 +216,9 @@ def get_processes(request):
         request.response.headers["Content-Profile"] = sd.OGC_API_PROC_PROFILE_PROC_LIST_URI
         bracket_handling = getattr(request, "metadata_bracket_handling", None)
         if bracket_handling:
-            request.response.headers["Preference-Applied"] = f"handling={bracket_handling}"
+            prefer_applied.append(f"handling={bracket_handling}")
+        if prefer_applied:
+            request.response.headers["Preference-Applied"] = "; ".join(prefer_applied)
         return Box(body)
 
     except ServiceException as exc:
@@ -290,6 +302,7 @@ def put_local_process(request):
 @sd.process_service.patch(
     tags=[sd.TAG_PROCESSES, sd.TAG_DEPLOY],
     schema=sd.PatchProcessEndpoint(),
+    accept=ContentType.APP_JSON,
     renderer=OutputFormat.JSON,
     response_schemas=sd.patch_process_responses,
 )

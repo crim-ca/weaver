@@ -351,6 +351,44 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert resp.headers["Preference-Applied"] == "return=representation"
         assert resp.json["id"] == "test-prefer-return-new"
 
+        # representation is negotiated using 'Accept', and unsupported media-types are rejected
+        resp = self.app.patch_json(f"/processes/{process_id}", params={"title": "json"}, expect_errors=True,
+                                   headers={**headers, **prefer, "Accept": ContentType.APP_JSON})
+        assert resp.status_code == 200
+        assert resp.content_type == ContentType.APP_JSON
+        resp = self.app.patch_json(f"/processes/{process_id}", params={"title": "png"}, expect_errors=True,
+                                   headers={**headers, **prefer, "Accept": "image/png"})
+        assert resp.status_code == 406
+
+    @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
+    def test_listing_prefer_return_maps_detail(self):
+        """
+        Tests OGC API Common Part 5 that ``Prefer: return`` on the listing is equivalent to the ``detail`` query.
+
+        The explicit ``detail`` query takes precedence over the ``Prefer`` header.
+        """
+        headers = {"Accept": ContentType.APP_JSON}
+        process_id = "test-prefer-listing"
+        cwl = self.get_cwl_docker_python_version(cwl_version="v1.0", process_id=process_id)
+        resp = self.app.post_json("/processes", params=cwl, headers={**headers, "Content-Type": ContentType.APP_JSON})
+        assert resp.status_code == 201
+
+        resp = self.app.get("/processes", headers={**headers, "Prefer": "return=minimal"})
+        assert resp.status_code == 200
+        assert "return=minimal" in resp.headers["Preference-Applied"]
+        assert process_id in resp.json["processes"]
+
+        resp = self.app.get("/processes", headers={**headers, "Prefer": "return=representation"})
+        assert resp.status_code == 200
+        assert "return=representation" in resp.headers["Preference-Applied"]
+        assert all(isinstance(proc, dict) for proc in resp.json["processes"])
+
+        resp = self.app.get("/processes?detail=true", headers={**headers, "Prefer": "return=minimal"})
+        assert resp.status_code == 200
+        assert "return=" not in resp.headers.get("Preference-Applied", "")
+        assert all(isinstance(proc, dict) for proc in resp.json["processes"])
+
     def get_process_deploy_template(self, process_id=None, cwl=None, schema=ProcessSchema.OLD):
         # type: (Optional[str], Optional[CWL], ProcessSchemaType) -> JSON
         """

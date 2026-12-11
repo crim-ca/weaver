@@ -23,6 +23,8 @@ Changes:
   (resolves `#1165 <https://github.com/crim-ca/weaver/issues/1165>`_).
 - Add support of ``Prefer: return=representation`` on `Process` deploy (``POST``), replace (``PUT``) and update (``PATCH``)
   operations to return the full `Process` description with ``Preference-Applied`` header.
+- Add support of ``Prefer: return=minimal`` and ``return=representation`` on the ``GET /processes`` listing
+  as equivalents of the ``detail`` query parameter (explicit ``detail`` takes precedence).
 
 Fixes:
 ------

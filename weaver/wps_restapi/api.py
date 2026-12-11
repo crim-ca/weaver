@@ -497,9 +497,9 @@ def get_conformance(category, settings):
         f"{ogcapi_common5}/conf/return-resource-representation-in-response/minimal",
         f"{ogcapi_common5}/conf/return-resource-representation-in-response/prefer",
         f"{ogcapi_common5}/conf/return-resource-representation-in-response/preference-applied",
-        # FIXME: pending Common Part 5 conformance classes (representation negotiation, locking)
-        # f"{ogcapi_common5}/conf/return-resource-representation-in-response/content-negotiation",
-        # f"{ogcapi_common5}/conf/return-resource-representation-in-response/representation",
+        f"{ogcapi_common5}/conf/return-resource-representation-in-response/content-negotiation",
+        f"{ogcapi_common5}/conf/return-resource-representation-in-response/representation",
+        # FIXME: pending Common Part 5 conformance classes (locking)
         # f"{ogcapi_common5}/conf/optimistic-locking-etags",
         # f"{ogcapi_common5}/conf/optimistic-locking-etags/delete",
         # f"{ogcapi_common5}/conf/optimistic-locking-etags/get-etag",
@@ -546,12 +546,8 @@ def get_conformance(category, settings):
         f"{ogcapi_common5}/req/return-resource-representation-in-response/http-header",
         f"{ogcapi_common5}/req/return-resource-representation-in-response/preference-applied",
         f"{ogcapi_common5}/req/return-resource-representation-in-response/response",
-        # FIXME: pending Common Part 5 requirements (representation negotiation, locking)
-        # f"{ogcapi_common5}/req/create-replace-delete/post-response-rid",
-        # f"{ogcapi_common5}/req/create-replace-delete/put-rid",
-        # f"{ogcapi_common5}/req/create-replace-delete/put-rid-exception",
-        # f"{ogcapi_common5}/req/update/rid",
-        # f"{ogcapi_common5}/req/return-resource-representation-in-response/representation",
+        f"{ogcapi_common5}/req/return-resource-representation-in-response/representation",
+        # FIXME: pending Common Part 5 requirements (locking)
         # f"{ogcapi_common5}/req/optimistic-locking-etags",
         # f"{ogcapi_common5}/req/optimistic-locking-etags/get-etag-response",
         # f"{ogcapi_common5}/req/optimistic-locking-etags/ifmatch-delete-eval",
@@ -584,7 +580,7 @@ def get_conformance(category, settings):
         # f"{ogcapi_common5}/per/update/async",
         # f"{ogcapi_common5}/per/update/content-type-lenient",
         # f"{ogcapi_common5}/rec/create-replace-delete/update",
-        # f"{ogcapi_common5}/rec/return-resource-representation-in-response/media-type",
+        f"{ogcapi_common5}/rec/return-resource-representation-in-response/media-type",
         # Processes Part 2
         f"{ogcapi_proc_part2}/conf/cwl",
         f"{ogcapi_proc_part2}/conf/cwl/execution-unit-by-ref",
