@@ -124,7 +124,7 @@ def get_conformance(category, settings):
         f"{ogcapi_common1}/rec/core/json",
         f"{ogcapi_common1}/rec/core/link-header",
         f"{ogcapi_common1}/rec/core/problem-details",
-        # FIXME: pending query parameter recommendations (https://github.com/crim-ca/weaver/issues/320)
+        # FIXME: pending query parameter recommendations
         # f"{ogcapi_common1}/rec/core/query-param-capitalization",
         # f"{ogcapi_common1}/rec/core/query-param-value-special",
         # FIXME: https://github.com/crim-ca/weaver/issues/112 (language/translate)
