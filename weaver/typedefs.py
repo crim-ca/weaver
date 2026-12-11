@@ -125,6 +125,8 @@ if TYPE_CHECKING:
         "href": Required[str],
         "hreflang": NotRequired[str],
         "type": NotRequired[str],  # IANA Media-Type
+        "profile": NotRequired[str],
+        "anchor": NotRequired[str],
     }, total=False)
     Metadata = TypedDict("Metadata", {
         "title": str,

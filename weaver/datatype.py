@@ -1691,10 +1691,9 @@ class Job(Base, LoggerHandler):
                 "type": ContentType.TEXT_HTML,
             })
         if self_link in ["status", None]:
-            job_links.extend([
+            job_links.append(
                 {"href": job_list, "rel": "collection", "title": "List of submitted jobs."},  # IANA
-                {"href": sd.OGC_API_PROC_PROFILE_JOB_DESC_URI, "rel": "profile", "title": "Job response profile."},
-            ])
+            )
 
         if self.status in JOB_STATUS_CATEGORIES[StatusCategory.FINISHED]:
             job_status = map_status(self.status)
@@ -1708,6 +1707,11 @@ class Job(Base, LoggerHandler):
                      "title": "Job statistics collected following process execution."},
                     {"href": f"{job_url}/prov", "rel": "provenance",  # unofficial
                      "title": "Job provenance collected following process execution."},
+                    # official (see https://www.w3.org/TR/prov-aq/#resource-accessed-by-http)
+                    {"href": f"{job_url}/prov",
+                     "rel": sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI,
+                     "title": "Job provenance collected following process execution.",
+                     "anchor": job_url},
                 ])
                 job_links.extend([
                     {"href": get_path_kvp(f"{job_url}/prov", f=alt_prov_format),

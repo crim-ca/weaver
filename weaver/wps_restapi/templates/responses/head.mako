@@ -16,6 +16,21 @@
           rel="stylesheet" type="text/css" media="all" />
     <link href="${request.static_url('weaver.wps_restapi:templates/static/favicon.ico', _app_url=weaver.wps_restapi_url)}"
           rel="icon" type="image/x-icon" />
+    % if job:
+    % for link in links:
+    <link rel="${link.rel}" href="${link.href}"
+    % if link.get('hreflang'):
+      hreflang="{link.hreflang}"
+    % endif
+    % if link.get('title'):
+      title="${link.title}"
+    % endif
+    % if link.get('type'):
+      type="${link.type}"
+    % endif
+    />
+    % endfor
+    % endif
     <script type="text/javascript" src="https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
     <!--
     Requirements for rendering JSON contents.
