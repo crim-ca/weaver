@@ -1602,7 +1602,7 @@ def apply_return_representation(process, container, data, headers):
     Replaces the response body by the full :term:`Process` description with ``Prefer: return=representation``.
 
     Applies to the creation, replacement and update operations of a :term:`Process`, as defined by
-    OGC API - Common - Part 5 (``/req/return-resource-representation-in-response``).
+    *OGC API - Common - Part 5* (``/req/return-resource-representation-in-response``).
     Otherwise, the minimal response body (summary) is preserved.
     When the preference is applied, the ``Preference-Applied`` header is added to the response.
     """

@@ -229,7 +229,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
     @pytest.mark.oac_part5
     def test_options_process_mutable(self):
         """
-        Tests OGC API Common Part 5 that mutable process ``OPTIONS`` advertises all CRUD methods and ``Accept-Patch``.
+        Tests *OGC API Common Part 5* that mutable process ``OPTIONS`` advertises all CRUD methods and ``Accept-Patch``.
 
         .. seealso::
             - ``/req/create-replace-delete/options-op``
@@ -248,7 +248,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
     @pytest.mark.oac_part5
     def test_options_process_immutable(self):
         """
-        Tests OGC API Common Part 5 that immutable process ``OPTIONS`` only advertises read operations.
+        Tests *OGC API Common Part 5* that immutable process ``OPTIONS`` only advertises read operations.
         """
         process = self.process_store.fetch_by_id(self.process_public.identifier)
         process["type"] = ProcessType.BUILTIN
@@ -269,7 +269,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
     @pytest.mark.oac_part5
     def test_replace_process_id_mismatch_rejected(self):
         """
-        Tests OGC API Common Part 5 that a resource identifier conflicting with the path is rejected or ignored.
+        Tests *OGC API Common Part 5* that a resource identifier conflicting with the path is rejected or ignored.
 
         .. seealso::
             - ``/req/create-replace-delete/put-rid``
@@ -294,7 +294,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
     @pytest.mark.oac_part5
     def test_replace_process_not_found(self):
         """
-        Tests OGC API Common Part 5 that replacing a nonexisting resource not supporting ``PUT`` creation fails.
+        Tests *OGC API Common Part 5* that replacing a nonexisting resource not supporting ``PUT`` creation fails.
 
         .. seealso::
             - ``/req/create-replace-delete/put-rid-exception``
@@ -308,7 +308,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
     @pytest.mark.oac_part5
     def test_deploy_replace_update_prefer_return_representation(self):
         """
-        Tests OGC API Common Part 5 that ``Prefer: return=representation`` returns the full process description.
+        Tests *OGC API Common Part 5* that ``Prefer: return=representation`` returns the full process description.
 
         .. seealso::
             - ``/req/return-resource-representation-in-response/response``
@@ -355,7 +355,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
     @pytest.mark.oac_part5
     def test_listing_prefer_return_maps_detail(self):
         """
-        Tests OGC API Common Part 5 that ``Prefer: return`` on the listing is equivalent to the ``detail`` query.
+        Tests *OGC API Common Part 5* that ``Prefer: return`` on the listing is equivalent to the ``detail`` query.
 
         The explicit ``detail`` query takes precedence over the ``Prefer`` header.
         """
