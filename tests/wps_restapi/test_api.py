@@ -213,7 +213,8 @@ class GenericApiRoutesTestCase(WpsConfigBase):
         operation = resp.json["paths"][sd.process_service.path]["options"]
         assert set(operation["tags"]) == {sd.TAG_PROCESSES, sd.TAG_DESCRIBEPROCESS, sd.TAG_DEPLOY}
 
-    def test_conformance_common_part1_problem_details(self):
+    @pytest.mark.oac_part1
+    def test_conformance_problem_details(self):
         """
         Tests that advertised *OGC API - Common - Part 1* problem details match API error responses.
         """
