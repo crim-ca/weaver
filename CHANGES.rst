@@ -20,6 +20,8 @@ Changes:
   and ``/req/collection-input/pass-thru`` conformance classes.
 - Return HTTP 404 instead of 400 for failed job results to respect the
   ``/req/core/job-results-exception/results-not-available`` requirement of `OGC API - Processes Part 1 Core v2.0`.
+- Fix missing commas in the conformance classes list that merged consecutive ``process-execute`` entries
+  into a single invalid string.
 
 Fixes:
 ------

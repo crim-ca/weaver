@@ -368,13 +368,13 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_core1}/req/core/process-execute-input-validation",
         f"{ogcapi_proc_core1}/req/core/process-execute-inputs",
         f"{ogcapi_proc_core1}/req/core/process-execute-op",
-        f"{ogcapi_proc_core2}/req/core/process-execute-omitted-outputs"
+        f"{ogcapi_proc_core2}/req/core/process-execute-omitted-outputs",
         f"{ogcapi_proc_core1}/req/core/process-execute-request",
         f"{ogcapi_proc_core1}/req/core/process-execute-success-async",
-        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs"
-        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs-omitted"
-        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs-empty"
-        f"{ogcapi_proc_core2}/req/core/process-execute-success-sync-empty-outputs"
+        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs",
+        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs-omitted",
+        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs-empty",
+        f"{ogcapi_proc_core2}/req/core/process-execute-success-sync-empty-outputs",
         f"{ogcapi_proc_core1}/req/core/process-execute-sync-document",
         f"{ogcapi_proc_core1}/req/core/process-execute-sync-raw-mixed-multi",
         f"{ogcapi_proc_core1}/req/core/process-execute-sync-raw-ref",
