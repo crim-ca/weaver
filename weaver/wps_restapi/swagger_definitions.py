@@ -8831,9 +8831,7 @@ class OkGetJobStatusResponse(ExtendedMappingSchema):
     body = JobStatusInfo()
 
 
-class OkHeadJobStatusResponse(ExtendedMappingSchema):
-    description = "Job status headers, without contents."
-    header = ResponseHeaders()
+class OkHeadJobStatusResponse(OkGetJobStatusResponse):
     body = NoContent(default="")
 
 
@@ -8960,15 +8958,7 @@ class OkGetJobOutputsResponse(ExtendedMappingSchema):
     body = JobOutputsBody()
 
 
-class OkHeadJobOutputsResponse(ExtendedMappingSchema):
-    description = "Job outputs headers, without contents."
-    header = ResponseHeaders()
-    body = NoContent(default="")
-
-
-class OkHeadJobResultsResponse(ExtendedMappingSchema):
-    description = "Job results headers, without contents."
-    header = ResponseHeaders()
+class OkHeadJobOutputsResponse(OkGetJobOutputsResponse):
     body = NoContent(default="")
 
 
@@ -8980,6 +8970,10 @@ class OkGetJobResultsResponse(ExtendedMappingSchema):
     _schema = f"{OGC_API_PROC_PART1_RESPONSES}/Results.yaml"
     header = ResponseHeaders()
     body = ResultsBody()
+
+
+class OkHeadJobResultsResponse(OkGetJobResultsResponse):
+    body = NoContent(default="")
 
 
 class NoContentJobResultsHeaders(NoContent):
