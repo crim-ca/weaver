@@ -64,7 +64,6 @@ from weaver.wps_restapi.jobs.utils import (
 )
 from weaver.wps_restapi.providers.utils import get_service
 from weaver.wps_restapi.swagger_definitions import datetime_interval_parser
-from weaver.wps_restapi.utils import apply_head_response
 
 if TYPE_CHECKING:
     from typing import Iterable, List
@@ -476,7 +475,7 @@ def get_job_status(request):
     content_type = str(get_header("Content-Type", headers, pop=True, default=""))
     media_type = clean_media_type_format(content_type, strip_parameters=True)
     if media_type in ContentType.ANY_XML or (media_type == ContentType.ANY and schema == JobStatusProfileSchema.WPS):
-        return apply_head_response(request, get_job_status_wps_xml_response(job, request))
+        return get_job_status_wps_xml_response(job, request)
 
     # apply additional properties that are profile-dependant
     if schema == JobStatusProfileSchema.OPENEO:
@@ -517,17 +516,19 @@ def get_job_status(request):
     if ContentType.APP_JSON in content_type:
         response = HTTPOk(json=job_body, headers=headers, content_type=content_type)
         _add_link_headers(response, job)
-        return apply_head_response(request, response)
+        return response
 
     job_box = Box(**job_body, job=job, box_intact_types=[Job])
+    # We need to explicitly render HTML for HEAD requests for some reason
     if request.method == "HEAD":
         response = render_to_response("weaver.wps_restapi:templates/responses/job_status.mako",
                                       job_box, request)
         _add_link_headers(response, job)
-        return apply_head_response(request, response)
+        return response
+
+    # We have no response object here so we must use request.response
     _add_link_headers(request.response, job)
     return job_box
-
 
 @sd.provider_job_service.patch(
     tags=[sd.TAG_JOBS, sd.TAG_PROVIDERS],
@@ -815,7 +816,7 @@ def get_job_outputs(request):
     resp = HTTPOk(json=outputs)
     for link in job.links():
         resp.headers.add("Link", make_link_header(link))
-    return apply_head_response(request, resp)
+    return resp
 
 
 @sd.provider_result_value_service.get(
@@ -957,7 +958,7 @@ def get_job_results(request):
     resp = get_job_results_response(job, container=request)
     for link in job.links():
         resp.headers.add("Link", make_link_header(link))
-    return apply_head_response(request, resp)
+    return resp
 
 
 @sd.provider_results_index_service.get(

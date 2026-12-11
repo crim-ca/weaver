@@ -80,19 +80,6 @@ class HTTPHeadFileResponse(HTTPSuccessful):
         """
 
 
-def apply_head_response(request, response):
-    # type: (Request, Response) -> Response
-    """
-    Converts the response to an equivalent body-less one when the request method is HTTP HEAD.
-
-    Allows the same view function to handle both HTTP GET and HEAD, reporting the same headers for both.
-    Any other request method returns the response unmodified.
-    """
-    if request.method != "HEAD":
-        return response
-    return HTTPHeadFileResponse(code=response.status_code, headers=list(response.headers.items()))
-
-
 def get_wps_restapi_base_path(container):
     # type: (AnySettingsContainer) -> str
     """
