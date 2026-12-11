@@ -722,7 +722,6 @@ def get_conformance(category, settings):
         #   The ``app-pck-stage-in`` STAC requirements are not supported and will never be.
         #   Specific custom CWL Record types for STAC should be employed instead of the generic ``Directory``
         #   that is not specific to STAC use cases.
-        #   not sure about requirement: "staging of EO products SHALL be of type 'Directory'."
         # f"{ogcapi_proc_apppkg}/req/app-pck-stage-in/clt-stac",
         # f"{ogcapi_proc_apppkg}/req/app-pck-stage-in/wf-stac",
         f"{ogcapi_proc_apppkg}/conf/app-pck-stage-out",
