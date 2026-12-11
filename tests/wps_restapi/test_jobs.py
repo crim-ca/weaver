@@ -1682,9 +1682,9 @@ class WpsRestApiJobsTest(JobUtils):
         for code, job, title, error_type, error_info, cause in [
             (404, job_accepted, "JobResultsNotReady", "result-not-ready", None, {"status": Status.ACCEPTED}),
             (404, job_running, "JobResultsNotReady", "result-not-ready", None, {"status": Status.RUNNING}),
-            (400, job_failed_str, "JobResultsFailed", "result-not-available", "MissingParameterValue", cause_missing),
-            (400, job_failed_json, "JobResultsFailed", "result-not-available", "InvalidParameterValue", cause_invalid),
-            (400, job_failed_none, "JobResultsFailed", "result-not-available", "NoApplicableCode", cause_unknown),
+            (404, job_failed_str, "JobResultsFailed", "result-not-available", "MissingParameterValue", cause_missing),
+            (404, job_failed_json, "JobResultsFailed", "result-not-available", "InvalidParameterValue", cause_invalid),
+            (404, job_failed_none, "JobResultsFailed", "result-not-available", "NoApplicableCode", cause_unknown),
             (410, job_dismissed, "JobDismissed", "result-not-available", None, {"status": Status.DISMISSED}),
         ]:
             for what in ["outputs", "results"]:
@@ -2238,7 +2238,7 @@ class WpsRestApiJobsTest(JobUtils):
 
         path = f"/jobs/{job_failed.id}/results/output/0"
         resp = self.app.get(path, headers=self.json_headers, expect_errors=True)
-        assert resp.status_code == 400
+        assert resp.status_code == 404
         assert resp.json["title"] == "JobResultsFailed"
 
     @pytest.mark.job

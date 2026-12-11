@@ -273,7 +273,7 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_core1}/per/core/process-execute-sync-job",
         f"{ogcapi_proc_core2}/per/core/process-execute-sync-one-result",
         f"{ogcapi_proc_core2}/per/core/process-exception-job-gone",
-        # f"{ogcapi_proc_core2}/per/core/process-exception-process-gone",  # NOT justed by our implementation
+        # f"{ogcapi_proc_core2}/per/core/process-exception-process-gone",  # NOT used by our implementation
         f"{ogcapi_proc_core2}/per/core/job-results-exception-job-gone",
         f"{ogcapi_proc_core1}/per/core/limit-response",
         f"{ogcapi_proc_core1}/per/core/limit-default-minimum-maximum",
@@ -368,13 +368,13 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_core1}/req/core/process-execute-input-validation",
         f"{ogcapi_proc_core1}/req/core/process-execute-inputs",
         f"{ogcapi_proc_core1}/req/core/process-execute-op",
-        f"{ogcapi_proc_core2}/req/core/process-execute-omitted-outputs"
+        f"{ogcapi_proc_core2}/req/core/process-execute-omitted-outputs",
         f"{ogcapi_proc_core1}/req/core/process-execute-request",
         f"{ogcapi_proc_core1}/req/core/process-execute-success-async",
-        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs"
-        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs-omitted"
-        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs-empty"
-        f"{ogcapi_proc_core2}/req/core/process-execute-success-sync-empty-outputs"
+        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs",
+        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs-omitted",
+        f"{ogcapi_proc_core2}/req/core/process-execute-success-async-outputs-empty",
+        f"{ogcapi_proc_core2}/req/core/process-execute-success-sync-empty-outputs",
         f"{ogcapi_proc_core1}/req/core/process-execute-sync-document",
         f"{ogcapi_proc_core1}/req/core/process-execute-sync-raw-mixed-multi",
         f"{ogcapi_proc_core1}/req/core/process-execute-sync-raw-ref",
@@ -436,6 +436,11 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_core1}/req/oas30/oas-definition-2",
         f"{ogcapi_proc_core1}/req/oas30/oas-impl",
         f"{ogcapi_proc_core1}/req/oas30/security",
+        f"{ogcapi_proc_core2}/req/oas/completeness",
+        f"{ogcapi_proc_core2}/req/oas/definition",
+        f"{ogcapi_proc_core2}/req/oas/exceptions-codes",
+        f"{ogcapi_proc_core2}/req/oas/oas-impl",
+        f"{ogcapi_proc_core2}/req/oas30/oas-definition",
         f"{ogcapi_proc_core1}/req/ogc-process-description/input-def",
         f"{ogcapi_proc_core1}/req/ogc-process-description/input-mixed-type",
         f"{ogcapi_proc_core1}/req/ogc-process-description/inputs-def",
@@ -443,6 +448,7 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_core1}/req/ogc-process-description/output-def",
         f"{ogcapi_proc_core1}/req/ogc-process-description/output-mixed-type",
         f"{ogcapi_proc_core1}/req/ogc-process-description/outputs-def",
+        f"{ogcapi_proc_core2}/per/ogc-process-description/extend-data-access-apis-values",
         f"{ogcapi_proc_core2}/req/query-param-profile",
         f"{ogcapi_proc_core2}/req/query-param-profile/definition",
         f"{ogcapi_proc_core2}/req/query-param-profile/response",
@@ -451,7 +457,10 @@ def get_conformance(category, settings):
         # ------ Part 3 Collection definitions migrated to Part 1 Core v2.0 ------
         f"{ogcapi_proc_core2}/req/collection-input",
         f"{ogcapi_proc_core2}/req/collection-input/collection-access",
-        f"{ogcapi_proc_core2}/req/collection-input/referenced-collection",
+        f"{ogcapi_proc_core2}/req/collection-input/referencing",
+        f"{ogcapi_proc_core2}/req/collection-input/filtering",
+        f"{ogcapi_proc_core2}/req/collection-input/local-filtering",
+        f"{ogcapi_proc_core2}/req/collection-input/pass-thru",
         # FIXME: Collection Outputs (https://github.com/crim-ca/weaver/issues/683)
         # f"{ogcapi_proc_core2}/req/collection-output",
         # f"{ogcapi_proc_core2}/req/collection-output/collection-response",
