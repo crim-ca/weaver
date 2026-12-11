@@ -44,6 +44,10 @@ Changes:
 - Add ``weaver.job_collection_stac_api_public_url`` and ``weaver.job_collection_stac_api_staging_url`` settings to
   publish `Job` results collections to a `STAC API` instead of static files, with dynamic conformance classes.
 - Add ``response=landingPage`` (only with a configured `STAC API`) redirecting to the `STAC API` root.
+- Advertise the remaining `OGC EOAP Best Practice <https://docs.ogc.org/bp/20-089r1.html>`_ conformance classes
+  related to `STAC` collection outputs (``app/stac-input``, ``app/stac-out``, ``app/stac-out-metadata``,
+  ``app-pck/cwl``, ``app-pck-stage-out`` and ``plt-stage-in/out``), resolving
+  `#294 <https://github.com/crim-ca/weaver/issues/294>`_.
 - Support ``response[profile]`` (and ``profile`` alias) on process execution and `Job` results to select the
   `STAC` collection using ``http://www.opengis.net/def/format/ogcapi-processes/0/stac`` or the short alias ``stac``.
   Validate unsupported profiles at execution submission

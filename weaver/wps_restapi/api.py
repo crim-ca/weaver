@@ -718,8 +718,10 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_apppkg}/rec/app-pck/fan-out",
         f"{ogcapi_proc_apppkg}/conf/app-pck-stage-in",
         f"{ogcapi_proc_apppkg}/req/app-pck-stage-in",
-        # FIXME: CWL App Package (https://github.com/crim-ca/weaver/issues/294)
         # FIXME: Support CWL custom types (https://github.com/crim-ca/weaver/issues/861)
+        #   The ``app-pck-stage-in`` STAC requirements are not supported and will never be.
+        #   Specific custom CWL Record types for STAC should be employed instead of the generic ``Directory``
+        #   that is not specific to STAC use cases.
         #   not sure about requirement: "staging of EO products SHALL be of type 'Directory'."
         # f"{ogcapi_proc_apppkg}/req/app-pck-stage-in/clt-stac",
         # f"{ogcapi_proc_apppkg}/req/app-pck-stage-in/wf-stac",
