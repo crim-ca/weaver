@@ -273,7 +273,7 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_core1}/per/core/process-execute-sync-job",
         f"{ogcapi_proc_core2}/per/core/process-execute-sync-one-result",
         f"{ogcapi_proc_core2}/per/core/process-exception-job-gone",
-        # f"{ogcapi_proc_core2}/per/core/process-exception-process-gone",  # NOT justed by our implementation
+        # f"{ogcapi_proc_core2}/per/core/process-exception-process-gone",  # NOT used by our implementation
         f"{ogcapi_proc_core2}/per/core/job-results-exception-job-gone",
         f"{ogcapi_proc_core1}/per/core/limit-response",
         f"{ogcapi_proc_core1}/per/core/limit-default-minimum-maximum",
@@ -443,6 +443,7 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_core1}/req/ogc-process-description/output-def",
         f"{ogcapi_proc_core1}/req/ogc-process-description/output-mixed-type",
         f"{ogcapi_proc_core1}/req/ogc-process-description/outputs-def",
+        f"{ogcapi_proc_core2}/per/ogc-process-description/extend-data-access-apis-values",
         f"{ogcapi_proc_core2}/req/query-param-profile",
         f"{ogcapi_proc_core2}/req/query-param-profile/definition",
         f"{ogcapi_proc_core2}/req/query-param-profile/response",
