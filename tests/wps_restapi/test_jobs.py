@@ -1687,8 +1687,8 @@ class WpsRestApiJobsTest(JobUtils):
             (400, job_failed_none, "JobResultsFailed", "result-not-available", "NoApplicableCode", cause_unknown),
             (410, job_dismissed, "JobDismissed", "result-not-available", None, {"status": Status.DISMISSED}),
         ]:
-            for what in ["outputs", "results"]:
-                path = f"{sd.job_service.path.format(job_id=job.id)}/{what}"
+            for service in sd.job_outputs_service, sd.job_results_service:
+                path = service.path.format(job_id=job.id)
                 case = (
                     f"Failed using (Path: {path}, Status: {job.status}, Code: {code}, Job: {job}, "
                     f"Title: {title}, Error: {error_type}, Cause: {cause})"
@@ -2509,13 +2509,13 @@ class WpsRestApiJobsTest(JobUtils):
         self.job_store.update_job(new_job)
 
         # Test literal value (index 0)
-        path = f"/jobs/{new_job.id}/results/mixed_array/0"
+        path = sd.job_result_value_service.path.format(job_id=new_job.id, output_id="mixed_array/0")
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.text == "literal_string"
 
         # Test file reference (index 1) - returns the file content as JSON
-        path = f"/jobs/{new_job.id}/results/mixed_array/1"
+        path = sd.job_result_value_service.path.format(job_id=new_job.id, output_id="mixed_array/1")
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.content_type == ContentType.APP_JSON
@@ -2523,13 +2523,13 @@ class WpsRestApiJobsTest(JobUtils):
         assert resp.json == {"file": "reference"}
 
         # Test numeric literal (index 2)
-        path = f"/jobs/{new_job.id}/results/mixed_array/2"
+        path = sd.job_result_value_service.path.format(job_id=new_job.id, output_id="mixed_array/2")
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.text == "123"
 
         # Test object literal (index 3)
-        path = f"/jobs/{new_job.id}/results/mixed_array/3"
+        path = sd.job_result_value_service.path.format(job_id=new_job.id, output_id="mixed_array/3")
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.json == {"name": "object", "value": "data"}
@@ -2573,7 +2573,7 @@ class WpsRestApiJobsTest(JobUtils):
             ],
         )
 
-        path = f"/jobs/{new_job.id}/results/json_output/0"
+        path = sd.job_result_value_service.path.format(job_id=new_job.id, output_id="json_output/0")
         resp = self.app.get(path, headers=self.json_headers, expect_errors=True)
         assert resp.status_code == 422
         assert resp.json["title"] == "Job Output Not Array"
@@ -2593,7 +2593,7 @@ class WpsRestApiJobsTest(JobUtils):
             results=[{"identifier": "json_output", "value": {"key": "value"}, "mimeType": ContentType.APP_JSON}],
         )
 
-        path = f"/jobs/{new_job.id}/results/json_output"
+        path = sd.job_result_value_service.path.format(job_id=new_job.id, output_id="json_output")
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         links = resp.headers.getall("Link")
@@ -2610,7 +2610,7 @@ class WpsRestApiJobsTest(JobUtils):
             status=status, progress=100, access=Visibility.PUBLIC,
             inputs={"test": "data"}, outputs={"test": {"transmissionMode": ExecuteTransmissionMode.VALUE}},
         )
-        path = f"/jobs/{new_job.id}"
+        path = sd.job_service.path.format(job_id=new_job.id)
         body = {"inputs": {"test": 400}}
         resp = self.app.patch_json(path, params=body, headers=self.json_headers, expect_errors=True)
         assert resp.status_code == 423
@@ -2622,7 +2622,7 @@ class WpsRestApiJobsTest(JobUtils):
             task_id=self.fully_qualified_test_name(), process=self.process_public.identifier, service=None,
             status=Status.CREATED, progress=0, access=Visibility.PUBLIC,
         )
-        path = f"/jobs/{new_job.id}"
+        path = sd.job_service.path.format(job_id=new_job.id)
         resp = self.app.patch(path, params="data", expect_errors=True)
         assert resp.status_code == 415
         assert resp.content_type == ContentType.APP_PROBLEM_JSON
@@ -2641,7 +2641,7 @@ class WpsRestApiJobsTest(JobUtils):
         )
 
         # check precondition job setup
-        path = f"/jobs/{new_job.id}/definition"
+        path = sd.job_definition_service.path.format(job_id=new_job.id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.json["inputs"] == {"test": "data"}
@@ -2658,7 +2658,7 @@ class WpsRestApiJobsTest(JobUtils):
         assert resp.json["response"] == ExecuteResponse.DOCUMENT
 
         # modify job definition
-        path = f"/jobs/{new_job.id}"
+        path = sd.job_service.path.format(job_id=new_job.id)
         body = {
             "inputs": {"test": "modified", "new": 123},
             "outputs": {"test": {"transmissionMode": ExecuteTransmissionMode.REFERENCE}},
@@ -2676,7 +2676,7 @@ class WpsRestApiJobsTest(JobUtils):
         assert resp.status_code == 204
 
         # validate changes applied and resolved accordingly
-        path = f"/jobs/{new_job.id}/definition"
+        path = sd.job_definition_service.path.format(job_id=new_job.id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.json["inputs"] == {"test": "modified", "new": 123}
@@ -2716,14 +2716,14 @@ class WpsRestApiJobsTest(JobUtils):
         )
 
         body = {}
-        path = f"/jobs/{new_job.id}"
+        path = sd.job_service.path.format(job_id=new_job.id)
         headers = {
             "Prefer": f"return={ExecuteReturnPreference.REPRESENTATION}",
         }
         resp = self.app.patch_json(path, params=body, headers=headers)
         assert resp.status_code == 204
 
-        path = f"/jobs/{new_job.id}/definition"
+        path = sd.job_definition_service.path.format(job_id=new_job.id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.json["mode"] == ExecuteMode.AUTO
@@ -2733,11 +2733,11 @@ class WpsRestApiJobsTest(JobUtils):
         assert resp.json["outputs"] == test_outputs
 
         body = {"response": ExecuteResponse.DOCUMENT}
-        path = f"/jobs/{new_job.id}"
+        path = sd.job_service.path.format(job_id=new_job.id)
         resp = self.app.patch_json(path, params=body, headers=self.json_headers)
         assert resp.status_code == 204
 
-        path = f"/jobs/{new_job.id}/definition"
+        path = sd.job_definition_service.path.format(job_id=new_job.id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.json["mode"] == ExecuteMode.AUTO
@@ -2750,11 +2750,11 @@ class WpsRestApiJobsTest(JobUtils):
         headers = {
             "Prefer": f"return={ExecuteReturnPreference.REPRESENTATION}",
         }
-        path = f"/jobs/{new_job.id}"
+        path = sd.job_service.path.format(job_id=new_job.id)
         resp = self.app.patch_json(path, params=body, headers=headers)
         assert resp.status_code == 204
 
-        path = f"/jobs/{new_job.id}/definition"
+        path = sd.job_definition_service.path.format(job_id=new_job.id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.json["mode"] == ExecuteMode.AUTO
@@ -2764,11 +2764,11 @@ class WpsRestApiJobsTest(JobUtils):
         assert resp.json["outputs"] == test_outputs
 
         body = {"response": ExecuteResponse.RAW}
-        path = f"/jobs/{new_job.id}"
+        path = sd.job_service.path.format(job_id=new_job.id)
         resp = self.app.patch_json(path, params=body, headers=self.json_headers)
         assert resp.status_code == 204
 
-        path = f"/jobs/{new_job.id}/definition"
+        path = sd.job_definition_service.path.format(job_id=new_job.id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.json["mode"] == ExecuteMode.AUTO
@@ -2787,7 +2787,7 @@ class WpsRestApiJobsTest(JobUtils):
 
         # check that subscribers can be removed even if not communicated in job status responses
         body = {"subscribers": {}}
-        path = f"/jobs/{new_job.id}"
+        path = sd.job_service.path.format(job_id=new_job.id)
         resp = self.app.patch_json(path, params=body, headers=self.json_headers)
         assert resp.status_code == 204
 
@@ -2802,7 +2802,7 @@ class WpsRestApiJobsTest(JobUtils):
             status=Status.CREATED, progress=0, access=Visibility.PUBLIC,
         )
 
-        path = f"/jobs/{new_job.id}"
+        path = sd.job_service.path.format(job_id=new_job.id)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert "title" not in resp.json
@@ -2846,7 +2846,7 @@ class WpsRestApiJobsTest(JobUtils):
             status=Status.CREATED, progress=0, access=Visibility.PUBLIC,
         )
 
-        path = f"/jobs/{new_job.id}"
+        path = sd.job_service.path.format(job_id=new_job.id)
         body = {"process": "https://localhost/processes/random"}
         resp = self.app.patch_json(path, params=body, headers=self.json_headers, expect_errors=True)
         assert resp.status_code == 400
