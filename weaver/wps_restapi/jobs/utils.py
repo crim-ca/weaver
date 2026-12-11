@@ -447,7 +447,8 @@ def get_job_status_schema(request):
             if resolved_schema == JobStatusProfileSchema.OGC:
                 content_headers["Content-Schema"] = sd.OGC_API_SCHEMA_JOB_STATUS_URI
                 content_headers["Content-Profile"] = sd.OGC_API_PROC_PROFILE_JOB_DESC_URI
-                content_headers["Link"] = make_link_header(sd.OGC_API_PROC_PROFILE_JOB_DESC_URI, rel="profile")
+                # Link header is added in job status view directly as we wish to re-use the same
+                # links in the response body and the headers, and it should only be present in JSON
             elif resolved_schema == JobStatusProfileSchema.OPENEO:
                 content_headers["Content-Schema"] = sd.OPENEO_API_SCHEMA_JOB_STATUS_URI
         return content_headers

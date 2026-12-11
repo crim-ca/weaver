@@ -1425,7 +1425,7 @@ class WpsRestApiJobsTest(JobUtils):
 
         assert "links" in resp.json
         profile = [link["href"] for link in resp.json["links"] if link["rel"] == "profile"]
-        assert len(profile) == 1
+        assert len(profile) == 1, "Expected exactly one profile link in the response."
         assert profile[0] == sd.OGC_API_PROC_PROFILE_JOB_DESC_URI
 
         headers = explode_headers(resp.headers)

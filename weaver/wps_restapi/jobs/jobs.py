@@ -502,20 +502,21 @@ def get_job_status(request):
         job_body["status"] = map_status(job_body["status"], StatusCompliant.PYWPS)
     else:
         job_body = job.json(request)
-        # Profile link should only be present for OGC jobs, so add it here specifically
-        job_body["links"].append({"href": sd.OGC_API_PROC_PROFILE_JOB_DESC_URI,
-                                  "rel": "profile", "title": "Job response profile."})
 
-    def _add_link_headers(response, job):
+    def _add_link_headers(response, job_links):
         # type: (PyramidResponse, Job) -> None
-        for link in job.links():
+        for link in job_links:
             response.headers.add("Link", make_link_header(link))
 
     # adjust response contents according to rendering
     # provide 'job' object directly for HTML templating to allow extra operations dynamically
     if ContentType.APP_JSON in content_type:
+        # Profile link should only be present for OGC jobs and JSON output
+        if schema == JobStatusProfileSchema.OGC:
+            job_body["links"].append({"href": sd.OGC_API_PROC_PROFILE_JOB_DESC_URI,
+                                      "rel": "profile", "title": "Job response profile."})
         response = HTTPOk(json=job_body, headers=headers, content_type=content_type)
-        _add_link_headers(response, job)
+        _add_link_headers(response, job_body["links"])
         return response
 
     job_box = Box(**job_body, job=job, box_intact_types=[Job])
@@ -523,12 +524,13 @@ def get_job_status(request):
     if request.method == "HEAD":
         response = render_to_response("weaver.wps_restapi:templates/responses/job_status.mako",
                                       job_box, request)
-        _add_link_headers(response, job)
+        _add_link_headers(response, job_body["links"])
         return response
 
     # We have no response object here so we must use request.response
-    _add_link_headers(request.response, job)
+    _add_link_headers(request.response, job_body["links"])
     return job_box
+
 
 @sd.provider_job_service.patch(
     tags=[sd.TAG_JOBS, sd.TAG_PROVIDERS],
