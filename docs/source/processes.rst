@@ -304,7 +304,7 @@ The selected definition and the sub-steps it references within the ``$graph`` (i
 definitions of the ``$graph`` are ignored. Steps that reference an already deployed :term:`Process` using
 a :term:`URI` (instead of a definition within the ``$graph``) remain as references to that :term:`Process`.
 
-A ``Workflow`` that nests inline definitions in the ``run`` of its steps is handled as the equivalent ``$graph``,
+A :term:`Workflow` that nests inline definitions in the ``run`` of its steps is handled as the equivalent ``$graph``,
 where each nested definition that provides an ``id`` can be selected with ``w``. Nested definitions without ``id``
 cannot be selected.
 
@@ -315,7 +315,7 @@ cannot be selected.
 
 A ``400 Bad Request`` is returned if ``w`` is empty, if it cannot be found in the ``$graph``, or if the submitted
 :term:`CWL` has no ``$graph`` (or nested definitions) to select from (``workflow-not-found`` exception). The ``w``
-parameter cannot be combined with a ``multipart`` deployment request.
+parameter cannot be combined with a :ref:`multipart deployment <proc_ogc_api_multi_cwl>` request.
 
 .. seealso::
     |ogc-api-proc-part2|_ requirements ``/req/cwl/deploy-w-param`` and

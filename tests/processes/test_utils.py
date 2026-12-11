@@ -36,7 +36,6 @@ from weaver.processes.utils import (  # noqa: W0212
     _organize_job_execution_parts,
     _parse_multipart_message,
     create_multipart_deploy,
-    flatten_cwl_inline_runs,
     get_process_description_id,
     parse_multipart_deploy,
     parse_multipart_job_execution,
@@ -1525,39 +1524,6 @@ class TestMultipartDeployment:
         }
         result = select_cwl_graph_workflow(package, "main")
         assert [item["id"] for item in result["$graph"]] == ["#tool", "#main"]
-
-    def test_flatten_cwl_inline_runs(self):
-        """
-        Test :func:`flatten_cwl_inline_runs` extracts nested definitions with ``id`` into the equivalent ``$graph``.
-        """
-        tool = {"class": "CommandLineTool", "id": "tool"}
-        inner = {"class": "Workflow", "id": "inner", "steps": {"t": {"run": tool}}}
-        package = {
-            "cwlVersion": "v1.2",
-            "class": "Workflow",
-            "id": "outer",
-            "steps": {"i": {"run": inner}, "anonymous": {"run": {"class": "CommandLineTool"}}},
-        }
-        original = deepcopy(package)
-        result = flatten_cwl_inline_runs(package)
-        assert package == original, "input package must not be modified"
-        assert result["cwlVersion"] == "v1.2"
-        assert [item["id"] for item in result["$graph"]] == ["outer", "tool", "inner"]
-        assert result["$graph"][0]["steps"]["i"]["run"] == "inner"
-        assert result["$graph"][2]["steps"]["t"]["run"] == "tool"
-        assert result["$graph"][0]["steps"]["anonymous"]["run"] == {"class": "CommandLineTool"}
-
-    def test_flatten_cwl_inline_runs_nothing_nested(self):
-        """
-        Test :func:`flatten_cwl_inline_runs` returns the package as is when no nested definition provides an ``id``.
-        """
-        package = {
-            "cwlVersion": "v1.2",
-            "class": "Workflow",
-            "id": "main",
-            "steps": {"a": {"run": "deployed"}, "b": {"run": {"class": "CommandLineTool"}}},
-        }
-        assert flatten_cwl_inline_runs(package) is package
 
     @pytest.mark.parametrize(["package", "workflow_id", "error_type"], [
         (

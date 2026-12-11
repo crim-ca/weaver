@@ -84,7 +84,7 @@ from weaver.wps_restapi.utils import get_wps_restapi_base_url
 LOGGER = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from email.message import Message
-    from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
+    from typing import Any, Dict, List, Optional, Tuple, Union
 
     from docker.client import DockerClient
 
@@ -364,52 +364,6 @@ def resolve_cwl_graph(package):
     return resolved_items, package
 
 
-def _iter_cwl_step_runs(cwl):
-    # type: (CWL) -> Iterator[str]
-    """
-    Iterate over all ``run`` references of the steps of a :term:`CWL` ``Workflow``, including inline sub-workflows.
-    """
-    steps = cwl.get("steps") or {}
-    for step in steps.values() if isinstance(steps, dict) else steps:
-        run = step.get("run") if isinstance(step, dict) else None
-        if isinstance(run, str):
-            yield run
-        elif isinstance(run, dict):
-            yield from _iter_cwl_step_runs(run)
-
-
-def _collect_cwl_inline_runs(cwl, nested):
-    # type: (CWL, List[CWL]) -> None
-    """
-    Extract inline step ``run`` definitions that provide an ``id``, replacing them in-place by their reference.
-    """
-    steps = cwl.get("steps") or {}
-    for step in steps.values() if isinstance(steps, dict) else steps:
-        run = step.get("run") if isinstance(step, dict) else None
-        run_id = get_any_id(run) if isinstance(run, dict) else None
-        if run_id:
-            _collect_cwl_inline_runs(run, nested)
-            nested.append(run)
-            step["run"] = run_id
-
-
-def flatten_cwl_inline_runs(package):
-    # type: (CWL) -> CWL
-    """
-    Convert a :term:`CWL` ``Workflow`` with nested inline definitions into the equivalent ``$graph`` form.
-
-    Only nested definitions that provide an ``id`` are extracted, since they are otherwise not selectable.
-    The package is returned as is if there is nothing to extract.
-    """
-    document = deepcopy(package)
-    nested = []  # type: List[CWL]
-    _collect_cwl_inline_runs(document, nested)
-    if not nested:
-        return package
-    base = {key: document.pop(key) for key in ("cwlVersion", "$namespaces", "$schemas") if key in document}
-    return {**base, "$graph": [document, *nested]}
-
-
 def select_cwl_graph_workflow(package, workflow_id):
     # type: (CWL, str) -> CWL
     """
@@ -427,6 +381,8 @@ def select_cwl_graph_workflow(package, workflow_id):
     .. seealso::
         `/req/cwl/deploy-w-param <https://docs.ogc.org/DRAFTS/20-044.html#_92cc422b-a4c1-1e6d-9b8c-f059cab29d77>`_
     """
+    from weaver.processes.wps_package import flatten_cwl_inline_runs, iter_cwl_step_runs  # circular import
+
     workflow_ref = resolve_process_reference(workflow_id)
     if not workflow_ref:
         raise HTTPBadRequest(json={
@@ -476,7 +432,7 @@ def select_cwl_graph_workflow(package, workflow_id):
         if item_ref in selected:
             continue
         selected.add(item_ref)
-        for run in _iter_cwl_step_runs(items[item_ref]):
+        for run in iter_cwl_step_runs(items[item_ref]):
             run_ref = resolve_process_reference(run)
             if run_ref in items:
                 pending.append(run_ref)

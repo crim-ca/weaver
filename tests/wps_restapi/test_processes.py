@@ -2656,8 +2656,15 @@ class WpsRestApiProcessesTest(WpsConfigBase):
                                    headers=headers, only_local=True)
         assert resp.status_code == 201, f"Unexpected response: {resp.status_code}: {resp.json}"
         assert resp.json["processSummary"]["id"] == "w-main"
+
+        # selected workflow is deployed standalone, with the sub-step it references deployed as its own process
+        package = self.get_application_package("w-main")
+        assert "$graph" not in package
+        assert package["class"] == "Workflow"
+        tool_package = self.get_application_package("w-used-tool")
+        assert tool_package["class"] == "CommandLineTool"
+
         # The unused tool should not be deployed and should return 404 when accessed.
-        self.get_process_description("w-used-tool", schema=ProcessSchema.OLD)
         resp = self.app.get("/processes/w-unused-tool", headers=self.json_headers, expect_errors=True)
         assert resp.status_code == 404
 
@@ -2718,7 +2725,24 @@ class WpsRestApiProcessesTest(WpsConfigBase):
                                    headers=headers, only_local=True)
         assert resp.status_code == 201, f"Unexpected response: {resp.status_code}: {resp.json}"
         assert resp.json["processSummary"]["id"] == "w-nested-inner"
-        self.get_process_description("w-nested-tool", schema=ProcessSchema.OLD)
+
+        # inner workflow is deployed as a standalone package (no '$graph'), with its step referencing the deployed tool
+        package = self.get_application_package("w-nested-inner")
+        assert "$graph" not in package
+        assert package["class"] == "Workflow"
+        assert package["cwlVersion"] == "v1.2"
+
+        def by_id(items):
+            # stored package can represent inputs/outputs/steps as either mapping or list with explicit 'id'
+            return items if isinstance(items, dict) else {item["id"]: item for item in items}
+
+        assert "message" in by_id(package["inputs"])
+        assert "result" in by_id(package["outputs"])
+        assert by_id(package["steps"])["tool_step"]["run"] == "w-nested-tool"
+        tool_package = self.get_application_package("w-nested-tool")
+        assert tool_package["class"] == "CommandLineTool"
+
+        # outer workflow is not deployed since it was not selected
         resp = self.app.get("/processes/w-nested-outer", headers=self.json_headers, expect_errors=True)
         assert resp.status_code == 404
 
