@@ -3460,7 +3460,8 @@ The ``vcs`` links identify application source repositories when ``codeRepository
       - Links to Job status using ``processing-execution``, the process description using
         ``processing-expression``, the :term:`CWL` package using two ``application`` links
         (``?f=json`` and ``?f=yaml`` with ``application/cwl+json`` and ``application/cwl+yaml`` media-types),
-        submitted inputs using ``application-input``, source code, URL inputs using ``derived_from``, provenance, results,
+        submitted inputs using ``application-input``, source code, URL inputs using ``derived_from``,
+        provenance using ``has_provenance`` with the ``http://www.w3.org/ns/prov#`` ``profile``, results,
         outputs, and logs.
       - Connects documents to relevant execution, process, application, input, provenance, and result resources.
 
@@ -3498,6 +3499,7 @@ using ``application/provenance+json`` by default) are also provided in those res
 
 The :term:`Provenance` of the :term:`Job` also includes distinct entities for the results and their :term:`Collection`,
 both ``prov:wasGeneratedBy`` the :term:`Job` activity, where the :term:`Collection` is ``prov:alternateOf`` the results.
+Each file result is a ``prov:hadMember`` and ``ore:aggregates`` reference of both entities.
 
 .. note::
     Request the :term:`STAC` :term:`Collection` with the full format URI

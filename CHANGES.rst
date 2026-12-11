@@ -39,6 +39,9 @@ Changes:
   ``/jobs/{jobID}/results?response=collection`` and in `Job` results with an ``alternate`` link.
   Both links identify the new *Collection Output* result by leveraging the dynamic profile and generation procedure.
 - Record the collection in `Provenance` as an alternate representation of the `Job` results.
+  The result files are listed as members (``prov:hadMember`` and ``ore:aggregates``) of both entities.
+  The collection links the `Provenance` records using the ``has_provenance`` relation with the PROV namespace
+  ``profile`` (see `STAC Processing Extension PR #50 <https://github.com/stac-extensions/processing/pull/50>`_).
 - Remove the local static collection when the `Job` is dismissed (``DELETE``) if managed by `Weaver` as static files.
 - Add ``weaver.job_collection`` setting to enable or disable the generation of the `Job` results `STAC` collection.
 - Add ``weaver.job_collection_stac_api_public_url`` and ``weaver.job_collection_stac_api_staging_url`` settings to

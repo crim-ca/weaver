@@ -184,8 +184,9 @@ class TestJobCollectionStac(WpsConfigBase):
             {"href": package_url, "rel": "processing-software", "type": ContentType.APP_CWL_JSON,
              "title": "CWL application that produced the results.", **application},
             *[
-                {"href": f"{job_url}/prov?f={fmt}", "rel": "https://www.w3.org/ns/prov",
-                 "type": ProvenanceFormat.as_media_type(fmt), "title": "Job provenance."}
+                {"href": f"{job_url}/prov?f={fmt}", "rel": "has_provenance",
+                 "type": ProvenanceFormat.as_media_type(fmt), "title": "Job provenance.",
+                 "profile": "http://www.w3.org/ns/prov#"}
                 for fmt in ProvenanceFormat.formats()
             ],
             *[

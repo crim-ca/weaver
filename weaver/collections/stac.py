@@ -104,7 +104,7 @@ STAC_MAX_PARSE_SIZE = 10 * 1024 * 1024
 # Required Collection spatial extent fallback when no result provides a usable geographic bounding box.
 STAC_WORLD_BBOX = [-180.0, -90.0, 180.0, 90.0]
 
-PROV_REL = "https://www.w3.org/ns/prov"
+PROV_PROFILE = "http://www.w3.org/ns/prov#"
 FILE_LOCAL_PATH_REGEX = re.compile(r"^[^\r\n\t\\:'\"/]+(/[^\r\n\t\\:'\"/]+)*/?$")
 
 
@@ -382,9 +382,9 @@ class JobCollection(object):
         geo_media_types = {
             clean_media_type_format(ctype, strip_parameters=True).lower() for ctype in [
                 *ContentType.ANY_GEOJSON, *ContentType.ANY_NETCDF, *ContentType.ANY_TIFF,
-                "image/vnd.stac.geotiff", "application/geopackage+sqlite3",
-                "application/vnd.google-earth.kml+xml", "application/vnd.google-earth.kmz",
-                "application/gml+xml", "application/vnd.las", "application/vnd.laszip",
+                ContentType.IMAGE_STAC_GEOTIFF, ContentType.APP_GEOPACKAGE,
+                ContentType.APP_KML, ContentType.APP_KMZ,
+                ContentType.APP_GML, ContentType.APP_LAS, ContentType.APP_LAZ,
             ]
         }
         if media_type in geo_media_types:
@@ -642,8 +642,8 @@ class JobCollection(object):
             ))
         if self.prov_enabled:
             links.extend(
-                make_link_json(get_path_kvp(f"{job_url}/prov", f=fmt), PROV_REL, "Job provenance.",
-                               ProvenanceFormat.as_media_type(fmt))
+                make_link_json(get_path_kvp(f"{job_url}/prov", f=fmt), "has_provenance", "Job provenance.",
+                               ProvenanceFormat.as_media_type(fmt), profile=PROV_PROFILE)
                 for fmt in ProvenanceFormat.formats()
             )
         for src_url in get_package_source_urls(self.package):
