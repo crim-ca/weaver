@@ -18,6 +18,9 @@ Changes:
   ``/req/collection-input/referencing`` to match the `OGC API - Processes Part 1 Core v2.0` requirements.
 - Add the supported ``/req/collection-input/filtering``, ``/req/collection-input/local-filtering``
   and ``/req/collection-input/pass-thru`` conformance classes.
+- Add the supported ``/req/oas/completeness``, ``/req/oas/definition``, ``/req/oas/exceptions-codes``,
+  ``/req/oas/oas-impl`` and ``/req/oas30/oas-definition`` conformance classes of
+  `OGC API - Processes Part 1 Core v2.0`.
 - Return HTTP 404 instead of 400 for failed job results to respect the
   ``/req/core/job-results-exception/results-not-available`` requirement of `OGC API - Processes Part 1 Core v2.0`.
 
