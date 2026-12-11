@@ -455,6 +455,7 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_core2}/req/collection-input/referencing",
         f"{ogcapi_proc_core2}/req/collection-input/filtering",
         f"{ogcapi_proc_core2}/req/collection-input/local-filtering",
+        f"{ogcapi_proc_core2}/req/collection-input/pass-thru",
         # FIXME: Collection Outputs (https://github.com/crim-ca/weaver/issues/683)
         # f"{ogcapi_proc_core2}/req/collection-output",
         # f"{ogcapi_proc_core2}/req/collection-output/collection-response",
