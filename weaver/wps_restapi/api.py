@@ -451,7 +451,7 @@ def get_conformance(category, settings):
         # ------ Part 3 Collection definitions migrated to Part 1 Core v2.0 ------
         f"{ogcapi_proc_core2}/req/collection-input",
         f"{ogcapi_proc_core2}/req/collection-input/collection-access",
-        f"{ogcapi_proc_core2}/req/collection-input/referenced-collection",
+        f"{ogcapi_proc_core2}/req/collection-input/referencing",
         # FIXME: Collection Outputs (https://github.com/crim-ca/weaver/issues/683)
         # f"{ogcapi_proc_core2}/req/collection-output",
         # f"{ogcapi_proc_core2}/req/collection-output/collection-response",

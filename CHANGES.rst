@@ -14,6 +14,8 @@ Changes:
 --------
 - Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
   error responses with a JSON body matching the problem details structure.
+- Replace the ``/req/collection-input/referenced-collection`` conformance class by
+  ``/req/collection-input/referencing`` to match the OGC API - Processes Part 1 Core v2.0 requirements.
 
 Fixes:
 ------
