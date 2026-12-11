@@ -7872,8 +7872,18 @@ class PutProcessBodySchema(Deploy):
     description = "Process re-deployment using an updated version and definition."
 
 
+class PatchProcessContentType(ContentTypeHeader):
+    example = ContentType.APP_JSON
+    default = ContentType.APP_JSON
+    validator = OneOf([ContentType.APP_JSON])
+
+
+class PatchProcessHeaders(RequestHeadersBody):
+    content_type = PatchProcessContentType()
+
+
 class PatchProcessEndpoint(LocalProcessPath):
-    headers = RequestHeadersBody()
+    headers = PatchProcessHeaders()
     querystring = LocalProcessQuery()
     body = PatchProcessBodySchema()
 

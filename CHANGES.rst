@@ -14,6 +14,22 @@ Changes:
 --------
 - Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
   error responses with a JSON body matching the problem details structure.
+- Advertise the *OGC API - Common - Part 1* problem details recommendation for API error responses.
+- Align the `OGC API - Processes - Part 2: Deploy, Replace, Undeploy (DRU)
+  <https://docs.ogc.org/DRAFTS/20-044.html>`_
+  ``conformsTo`` requirements, recommendations, permissions and conformance class URIs with the reorganized definitions
+  and add the inherited `OGC API - Common - Part 5: Create, Replace, Update, Delete (CRUD)
+  <https://docs.ogc.org/DRAFTS/20-002r2.html>`_ definitions grouped by feature,
+  leaving unsupported ones commented as pending
+  (relates to `opengeospatial/ogcapi-processes#640 <https://github.com/opengeospatial/ogcapi-processes/pull/640>`_).
+- Add ``OPTIONS`` operation on ``/processes/{processId}`` with ``Allow`` and ``Accept-Patch`` headers
+  (resolves `#1165 <https://github.com/crim-ca/weaver/issues/1165>`_).
+- Add support of ``Prefer: return=representation`` on `Process` deploy (``POST``), replace (``PUT``) and update (``PATCH``)
+  operations to return the full `Process` description with ``Preference-Applied`` header.
+- Add support of ``Prefer: return=minimal`` and ``return=representation`` on the ``GET /processes`` listing
+  as equivalents of the ``detail`` query parameter (explicit ``detail`` takes precedence).
+- Centralize process metadata update request media types in ``PatchProcessContentType`` for parsing,
+  endpoint validation, OpenAPI documentation and ``Accept-Patch`` discovery.
 
 Fixes:
 ------
