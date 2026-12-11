@@ -1733,13 +1733,13 @@ def raise_job_bad_status_success(job, container=None, error_kind="results", erro
             err_code = OWSNoApplicableCode.code
             err_info = "unknown"
         # /req/core/job-results-failed
-        raise HTTPBadRequest(
+        raise OWSNotFound(
             headers=headers,
             json={
                 "title": "JobResultsFailed",
                 "type": sd.OGC_API_PROC_PART1_EXC_RESULT_NOT_AVAILABLE_URI,
                 "detail": "Job results not available because execution failed.",
-                "status": HTTPBadRequest.code,
+                "status": HTTPNotFound.code,
                 "error": err_code,
                 "cause": err_info,
                 "links": links
