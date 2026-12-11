@@ -98,6 +98,12 @@ class ContentType(Constants):
     APP_OWL_XML = "application/owl+xml"
     APP_FORM = "application/x-www-form-urlencoded"
     APP_GEOJSON = "application/geo+json"
+    APP_GEOPACKAGE = "application/geopackage+sqlite3"
+    APP_GML = "application/gml+xml"
+    APP_KML = "application/vnd.google-earth.kml+xml"
+    APP_KMZ = "application/vnd.google-earth.kmz"
+    APP_LAS = "application/vnd.las"
+    APP_LAZ = "application/vnd.laszip"
     APP_VDN_GEOJSON = "application/vnd.geo+json"
     APP_OGC_GEOTIFF = "application/tiff; application=geotiff"  # legacy
     APP_GZIP = "application/gzip"
@@ -132,6 +138,7 @@ class ContentType(Constants):
     APP_ZARR_ZIP = "application/zarr+zip"              # zipped store, distinct from plain application/zip
     IMAGE_GEOTIFF = "image/tiff; subtype=geotiff"
     IMAGE_OGC_GEOTIFF = "image/tiff; application=geotiff"
+    IMAGE_STAC_GEOTIFF = "image/vnd.stac.geotiff"
     IMAGE_COG = "image/tiff; application=geotiff; profile=cloud-optimized"
     IMAGE_TIFF = "image/tiff"
     IMAGE_JPEG = "image/jpeg"
