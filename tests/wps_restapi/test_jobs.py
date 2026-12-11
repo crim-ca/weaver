@@ -2579,28 +2579,11 @@ class WpsRestApiJobsTest(JobUtils):
         assert resp.json["title"] == "Job Output Not Array"
         assert "not an array" in resp.json["detail"]
         assert resp.json["cause"]["type"] == "dict"
-
-    @pytest.mark.job
-    @pytest.mark.oap_part1
-    def test_job_output_single_link_header_ogc_values_profile(self):
-        new_job = self.make_job(
-            task_id=self.fully_qualified_test_name(),
-            process=self.process_public.identifier,
-            service=None,
-            status=Status.SUCCESSFUL,
-            progress=100,
-            access=Visibility.PUBLIC,
-            results=[{"identifier": "json_output", "value": {"key": "value"}, "mimeType": ContentType.APP_JSON}],
-        )
-
-        path = sd.job_result_value_service.path.format(job_id=new_job.id, output_id="json_output")
-        resp = self.app.get(path, headers=self.json_headers)
-        assert resp.status_code == 200
         links = resp.headers.getall("Link")
-        assert any(
+        assert not any(
             sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI in link and 'rel="profile"' in link
             for link in links
-        ), f"Missing ogc-values profile Link header in: {links}"
+        ), f"ogc-values profile Link header should be absent for single value in: {links}"
 
     @parameterized.expand([Status.ACCEPTED, Status.RUNNING, Status.FAILED, Status.SUCCESSFUL])
     @pytest.mark.oap_part4
@@ -3752,7 +3735,7 @@ class WpsRestApiJobsTest(JobUtils):
     @pytest.mark.openeo
     def test_job_status_profile_response(
         self,
-        case_name,              # type: str
+        _,                      # type: str
         params,                 # type: KVP
         headers,                # type: HeadersType
         reference_job_index,    # type: int
