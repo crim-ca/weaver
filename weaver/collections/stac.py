@@ -105,7 +105,6 @@ STAC_MAX_PARSE_SIZE = 10 * 1024 * 1024
 STAC_WORLD_BBOX = [-180.0, -90.0, 180.0, 90.0]
 
 PROV_REL = "has_provenance"
-PROV_PROFILE = "http://www.w3.org/ns/prov#"
 FILE_LOCAL_PATH_REGEX = re.compile(r"^[^\r\n\t\\:'\"/]+(/[^\r\n\t\\:'\"/]+)*/?$")
 
 
@@ -650,7 +649,7 @@ class JobCollection(object):
         if self.prov_enabled:
             links.extend(
                 make_link_json(get_path_kvp(f"{job_url}/prov", f=fmt), PROV_REL, "Job provenance.",
-                               ProvenanceFormat.as_media_type(fmt), profile=PROV_PROFILE)
+                               ProvenanceFormat.as_media_type(fmt), profile=sd.W3C_PROV_SCHEMA_URI)
                 for fmt in ProvenanceFormat.formats()
             )
         for src_url in get_package_source_urls(self.package):

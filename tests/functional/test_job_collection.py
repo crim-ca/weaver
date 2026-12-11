@@ -186,7 +186,7 @@ class TestJobCollectionStac(WpsConfigBase):
             *[
                 {"href": f"{job_url}/prov?f={fmt}", "rel": "has_provenance",
                  "type": ProvenanceFormat.as_media_type(fmt), "title": "Job provenance.",
-                 "profile": "http://www.w3.org/ns/prov#"}
+                 "profile": sd.W3C_PROV_SCHEMA_URI}
                 for fmt in ProvenanceFormat.formats()
             ],
             *[
