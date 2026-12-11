@@ -15,7 +15,7 @@ Changes:
 - Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
   error responses with a JSON body matching the problem details structure.
 - Align the `OGC API - Processes - Part 2: Deploy, Replace, Undeploy (DRU)
-  <https://github.com/opengeospatial/ogcapi-processes/tree/master/extensions/deploy_replace_undeploy>`_
+  <https://docs.ogc.org/DRAFTS/20-044.html>`_
   ``conformsTo`` requirements, recommendations, permissions and conformance class URIs with the reorganized definitions
   and add the inherited `OGC API - Common - Part 5: Create, Replace, Update, Delete (CRUD)
   <https://docs.ogc.org/DRAFTS/20-002r2.html>`_ definitions grouped by feature,
