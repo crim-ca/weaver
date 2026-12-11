@@ -4061,13 +4061,12 @@ class WpsRestApiJobsTest(JobUtils):
             f"{prefix}/{category}/collection-output{suffix}"
             for category in ["conf", "req"]
             for suffix in [
-                "", "/response-output-many-grouped", "/response-output-many-results",
+                "", "/response-definition", "/response-output-many-grouped", "/response-output-many-results",
                 "/response-profile", "/response-unsupported",
             ]
         }
         collection_refs |= {
             f"{prefix}/req/collection-output/collection-response",
-            f"{prefix}/req/collection-output/response-query-parameter",
         }
         api_refs = {
             f"{prefix}/conf/collection-output/data-access-mechanisms",

@@ -459,6 +459,7 @@ def get_conformance(category, settings):
     ] + ([
         f"{ogcapi_proc_core2}/conf/collection-output/data-access-mechanisms",
     ] if ogcapi_proc_collection_api else []) + [
+        f"{ogcapi_proc_core2}/conf/collection-output/response-definition",
         f"{ogcapi_proc_core2}/conf/collection-output/response-output-many-grouped",
         f"{ogcapi_proc_core2}/conf/collection-output/response-output-many-results",
         f"{ogcapi_proc_core2}/conf/collection-output/response-profile",
@@ -473,7 +474,7 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_core2}/req/collection-output/response-output-many-grouped",
         f"{ogcapi_proc_core2}/req/collection-output/response-output-many-results",
         f"{ogcapi_proc_core2}/req/collection-output/response-profile",
-        f"{ogcapi_proc_core2}/req/collection-output/response-query-parameter",
+        f"{ogcapi_proc_core2}/req/collection-output/response-definition",
         f"{ogcapi_proc_core2}/req/collection-output/response-unsupported",
         # f"{ogcapi_proc_core2}/per/collection-output/expiry",
     ]) if ogcapi_proc_collection else []) + [
