@@ -441,22 +441,19 @@ STATUS_HEAD_ACCEPT = [
     renderer=OutputFormat.JSON,
     response_schemas=sd.get_single_job_status_responses,
 )
-@sd.provider_job_service.decorator(
-    "HEAD",
+@sd.provider_job_service.head(
     tags=[sd.TAG_JOBS, sd.TAG_STATUS, sd.TAG_PROVIDERS],
     schema=sd.GetProviderJobEndpoint(),
     accept=STATUS_HEAD_ACCEPT,
     response_schemas=sd.head_provider_single_job_status_responses,
 )
-@sd.process_job_service.decorator(
-    "HEAD",
+@sd.process_job_service.head(
     tags=[sd.TAG_JOBS, sd.TAG_STATUS, sd.TAG_PROCESSES],
     schema=sd.GetProcessJobEndpoint(),
     accept=STATUS_HEAD_ACCEPT,
     response_schemas=sd.head_single_job_status_responses,
 )
-@sd.job_service.decorator(
-    "HEAD",
+@sd.job_service.head(
     tags=[sd.TAG_JOBS, sd.TAG_STATUS],
     schema=sd.GetJobEndpoint(),
     accept=STATUS_HEAD_ACCEPT,
@@ -780,22 +777,19 @@ def redirect_job_inputs(request):
     renderer=OutputFormat.JSON,
     response_schemas=sd.get_job_outputs_responses,
 )
-@sd.provider_outputs_service.decorator(
-    "HEAD",
+@sd.provider_outputs_service.head(
     tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
     schema=sd.ProviderOutputsEndpoint(),
     accept=ContentType.APP_JSON,
     response_schemas=sd.head_provider_outputs_responses,
 )
-@sd.process_outputs_service.decorator(
-    "HEAD",
+@sd.process_outputs_service.head(
     tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
     schema=sd.ProcessOutputsEndpoint(),
     accept=ContentType.APP_JSON,
     response_schemas=sd.head_job_outputs_responses,
 )
-@sd.job_outputs_service.decorator(
-    "HEAD",
+@sd.job_outputs_service.head(
     tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
     schema=sd.JobOutputsEndpoint(),
     accept=ContentType.APP_JSON,
@@ -929,22 +923,19 @@ def get_job_output(request):
     renderer=OutputFormat.JSON,
     response_schemas=sd.get_job_results_responses,
 )
-@sd.provider_results_service.decorator(
-    "HEAD",
+@sd.provider_results_service.head(
     tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROVIDERS],
     schema=sd.ProviderResultsEndpoint(),
     accept=ContentType.APP_JSON,
     response_schemas=sd.head_provider_results_responses,
 )
-@sd.process_results_service.decorator(
-    "HEAD",
+@sd.process_results_service.head(
     tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
     schema=sd.ProcessResultsEndpoint(),
     accept=ContentType.APP_JSON,
     response_schemas=sd.head_job_results_responses,
 )
-@sd.job_results_service.decorator(
-    "HEAD",
+@sd.job_results_service.head(
     tags=[sd.TAG_JOBS, sd.TAG_RESULTS],
     schema=sd.JobResultsEndpoint(),
     accept=ContentType.APP_JSON,

@@ -123,6 +123,10 @@ class ServiceOnlyExplicitGetHead(CorniceService):
         self.defined_methods = NoAutoHeadList()
         self.definitions = NoAutoHeadList()
 
+    def head(self, *args, **kwargs):
+        # type: (*Any, **Any) -> Callable[[AnyViewCallable], AnyViewCallable]
+        return super().decorator("HEAD", *args, **kwargs)
+
     def add_view(self, method, view, **kwargs):
         # type: (Union[str, Tuple[str]], Any, **Any) -> None
         method = method.upper()
