@@ -35,7 +35,7 @@ colander<2
 cornice
 #cornice_swagger>=0.7.0
 cornice-swagger @ git+https://github.com/fmigneault/cornice.ext.swagger.git@openapi-3
-cryptography>=50.0.2
+cryptography>=51.0.1
 # cwltool>=3.3.20261106131234 is the main branch where the below prov PR pin derives from
 cwltool>=3.3.20261106131234
 # https://github.com/common-workflow-language/cwltool/pull/2349 updates to prov 3.3.0 (needed for PROV-JSONLD)
@@ -92,7 +92,7 @@ pygeofilter[fes,backend-native]>=0.4.0
 # - https://github.com/crim-ca/weaver/issues/386
 # - https://github.com/celery/kombu/pull/1536
 # - https://github.com/celery/celery/pull/7834
-pymongo>=4.20.2  # either (pymongo>=4, kombu>=5.3.0b2) or (pymongo<4, celery<5.2)
+pymongo>=4.20.3  # either (pymongo>=4, kombu>=5.3.0b2) or (pymongo<4, celery<5.2)
 # FIXME: setuptools/pkg_resources deprecated dependency
 #   (https://github.com/Pylons/pyramid/issues/3731, https://github.com/pypa/setuptools/pull/5007)
 # below setuptools pin is placed here purposely instead of 'requirements-sys.txt' in order to keep it
@@ -124,7 +124,7 @@ shapely
 simplejson
 urllib3>=2.8.0
 urlmatch
-xmltodict>=1.0.4
+xmltodict>=1.1.1
 webob
 werkzeug>=3.1.9
 zipp>=4.1.2 # not directly required, pinned by Snyk to avoid a vulnerability
