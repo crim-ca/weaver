@@ -174,7 +174,7 @@ from weaver.wps.utils import get_wps_output_dir, get_wps_output_url, map_wps_out
 from weaver.wps_restapi import swagger_definitions as sd
 
 if TYPE_CHECKING:
-    from typing import Any, AnyStr, Callable, Deque, Dict, List, Optional, Tuple, Type, Union
+    from typing import Any, AnyStr, Callable, Deque, Dict, Iterator, List, Optional, Tuple, Type, Union
 
     from cwltool.factory import Callable as CWLFactoryCallable
     from cwltool.process import Process as ProcessCWL
@@ -320,6 +320,52 @@ def get_package_workflow_steps(package_dict_or_url):
             step_package_ref = resolve_process_reference(workflow_steps[step].get("run"))
             workflow_steps_ids.append({"name": step, "reference": step_package_ref})
     return workflow_steps_ids
+
+
+def iter_cwl_step_runs(cwl):
+    # type: (CWL) -> Iterator[str]
+    """
+    Iterate over all ``run`` references of the steps of a :term:`CWL` ``Workflow``, including inline sub-workflows.
+    """
+    steps = cwl.get("steps") or {}
+    for step in steps.values() if isinstance(steps, dict) else steps:
+        run = step.get("run") if isinstance(step, dict) else None
+        if isinstance(run, str):
+            yield run
+        elif isinstance(run, dict):
+            yield from iter_cwl_step_runs(run)
+
+
+def _collect_cwl_inline_runs(cwl, nested):
+    # type: (CWL, List[CWL]) -> None
+    """
+    Extract inline step ``run`` definitions that provide an ``id``, replacing them in-place by their reference.
+    """
+    steps = cwl.get("steps") or {}
+    for step in steps.values() if isinstance(steps, dict) else steps:
+        run = step.get("run") if isinstance(step, dict) else None
+        run_id = get_any_id(run) if isinstance(run, dict) else None
+        if run_id:
+            _collect_cwl_inline_runs(run, nested)
+            nested.append(run)
+            step["run"] = run_id
+
+
+def flatten_cwl_inline_runs(package):
+    # type: (CWL) -> CWL
+    """
+    Convert a :term:`CWL` ``Workflow`` with nested inline definitions into the equivalent ``$graph`` form.
+
+    Only nested definitions that provide an ``id`` are extracted, since they are otherwise not selectable.
+    The package is returned as is if there is nothing to extract.
+    """
+    document = copy.deepcopy(package)
+    nested = []  # type: List[CWL]
+    _collect_cwl_inline_runs(document, nested)
+    if not nested:
+        return package
+    base = {key: document.pop(key) for key in ("cwlVersion", "$namespaces", "$schemas") if key in document}
+    return {**base, "$graph": [document, *nested]}
 
 
 def _fetch_process_info(process_info_url, fetch_error, container=None):

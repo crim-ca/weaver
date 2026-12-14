@@ -241,7 +241,9 @@ def add_local_process(request):
     """
     Register a local process.
     """
-    return deploy_process_from_payload(request.text, request)  # use text to allow parsing JSON, YAML, Multipart, etc.
+    # use text to allow parsing JSON, YAML, Multipart, etc.
+    # use raw params since an empty 'w' must be reported as an error rather than silently ignored
+    return deploy_process_from_payload(request.text, request, workflow_id=request.params.get("w"))
 
 
 @sd.process_service.put(

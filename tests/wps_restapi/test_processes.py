@@ -69,6 +69,7 @@ from weaver.processes.constants import (
     CWL_REQUIREMENT_CUDA_NAME,
     ProcessSchema
 )
+from weaver.processes.convert import normalize_ordered_io
 from weaver.processes.types import ProcessType
 from weaver.processes.utils import deploy_process_from_payload
 from weaver.processes.wps_testing import WpsTestProcess
@@ -2613,6 +2614,147 @@ class WpsRestApiProcessesTest(WpsConfigBase):
 
         desc = self.get_process_description("cat-tool", schema=ProcessSchema.OLD)
         assert desc["process"]["id"] == "cat-tool"
+
+    @staticmethod
+    def make_graph_with_unused_tool():
+        tool = {
+            "class": "CommandLineTool",
+            "inputs": {"message": "string"},
+            "outputs": {"output": {"type": "File", "outputBinding": {"glob": "output.txt"}}},
+            "requirements": {"DockerRequirement": {"dockerPull": "alpine:latest"}},
+            "baseCommand": ["sh", "-c"],
+            "arguments": ["echo $(inputs.message) > output.txt"],
+        }
+        return {
+            "cwlVersion": "v1.2",
+            "$graph": [
+                {"id": "#w-used-tool", **tool},
+                {"id": "#w-unused-tool", **tool},
+                {
+                    "class": "Workflow",
+                    "id": "#w-main",
+                    "inputs": {"message": "string"},
+                    "outputs": {"result": {"type": "File", "outputSource": "echo_step/output"}},
+                    "steps": {
+                        "echo_step": {"run": "w-used-tool", "in": {"message": "message"}, "out": ["output"]},
+                    },
+                },
+            ],
+        }
+
+    def test_deploy_process_CWL_direct_graph_select_workflow_param(self):
+        """
+        Test deployment of a selected workflow from a ``$graph`` using the ``w`` query parameter.
+
+        Only the selected workflow and its referenced sub-steps must be deployed.
+
+        .. seealso::
+            ``/req/cwl/deploy-w-param``
+        """
+        cwl = self.make_graph_with_unused_tool()
+        headers = {"Content-Type": ContentType.APP_CWL_JSON}
+        resp = mocked_sub_requests(self.app, "post", "/processes?w=w-main", data=cwl,
+                                   headers=headers, only_local=True)
+        assert resp.status_code == 201, f"Unexpected response: {resp.status_code}: {resp.json}"
+        assert resp.json["processSummary"]["id"] == "w-main"
+
+        # selected workflow is deployed standalone, with the sub-step it references deployed as its own process
+        package = self.get_application_package("w-main")
+        assert "$graph" not in package
+        assert package["class"] == "Workflow"
+        tool_package = self.get_application_package("w-used-tool")
+        assert tool_package["class"] == "CommandLineTool"
+
+        # The unused tool should not be deployed and should return 404 when accessed.
+        resp = self.app.get("/processes/w-unused-tool", headers=self.json_headers, expect_errors=True)
+        assert resp.status_code == 404
+
+    @parameterized.expand([
+        ("w-unknown", sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI),
+        ("", sd.OGC_API_PROC_PART1_EXC_INVALID_PARAMETER_URI),
+    ])
+    def test_deploy_process_CWL_direct_graph_select_workflow_param_error(self, workflow_id, error_type):
+        """
+        Test invalid workflow selection with the ``w`` query parameter.
+
+        .. seealso::
+            ``/req/cwl/deploy-exception-workflow-not-found``
+        """
+        cwl = self.make_graph_with_unused_tool()
+        headers = {"Content-Type": ContentType.APP_CWL_JSON}
+        resp = mocked_sub_requests(self.app, "post", f"/processes?w={workflow_id}", data=cwl,
+                                   headers=headers, only_local=True, expect_errors=True)
+        assert resp.status_code == 400, f"Unexpected response: {resp.status_code}: {resp.json}"
+        assert resp.json["type"] == error_type
+
+    def test_deploy_process_CWL_select_workflow_param_not_graph(self):
+        """
+        Test the ``w`` query parameter is rejected when the CWL does not provide a ``$graph`` to select from.
+        """
+        cwl = self.make_graph_with_unused_tool()["$graph"][0]
+        cwl.update({"cwlVersion": "v1.2", "id": "w-single-tool"})
+        headers = {"Content-Type": ContentType.APP_CWL_JSON}
+        resp = mocked_sub_requests(self.app, "post", "/processes?w=w-single-tool", data=cwl,
+                                   headers=headers, only_local=True, expect_errors=True)
+        assert resp.status_code == 400, f"Unexpected response: {resp.status_code}: {resp.json}"
+        assert resp.json["type"] == sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI
+
+    def test_deploy_process_CWL_select_workflow_param_nested_workflow(self):
+        """
+        Test the ``w`` query parameter can select a Workflow nested inline within a step ``run`` definition.
+        """
+        tool = self.make_graph_with_unused_tool()["$graph"][0]
+        tool.update({"id": "w-nested-tool"})
+        inner = {
+            "class": "Workflow",
+            "id": "w-nested-inner",
+            "inputs": {"message": "string"},
+            "outputs": {"result": {"type": "File", "outputSource": "tool_step/output"}},
+            "steps": {"tool_step": {"run": tool, "in": {"message": "message"}, "out": ["output"]}},
+        }
+        cwl = {
+            "cwlVersion": "v1.2",
+            "class": "Workflow",
+            "id": "w-nested-outer",
+            "requirements": {"SubworkflowFeatureRequirement": {}},
+            "inputs": {"message": "string"},
+            "outputs": {"result": {"type": "File", "outputSource": "inner_step/result"}},
+            "steps": {"inner_step": {"run": inner, "in": {"message": "message"}, "out": ["result"]}},
+        }
+        headers = {"Content-Type": ContentType.APP_CWL_JSON}
+        resp = mocked_sub_requests(self.app, "post", "/processes?w=w-nested-inner", data=cwl,
+                                   headers=headers, only_local=True)
+        assert resp.status_code == 201, f"Unexpected response: {resp.status_code}: {resp.json}"
+        assert resp.json["processSummary"]["id"] == "w-nested-inner"
+
+        # inner workflow is deployed as a standalone package (no '$graph'), with its step referencing the deployed tool
+        package = self.get_application_package("w-nested-inner")
+        assert "$graph" not in package
+        assert package["class"] == "Workflow"
+        assert package["cwlVersion"] == "v1.2"
+
+        inputs = {item["id"] for item in normalize_ordered_io(package["inputs"])}
+        outputs = {item["id"] for item in normalize_ordered_io(package["outputs"])}
+        steps = {item["id"]: item for item in normalize_ordered_io(package["steps"])}
+        assert "message" in inputs
+        assert "result" in outputs
+        assert steps["tool_step"]["run"] == "w-nested-tool"
+        tool_package = self.get_application_package("w-nested-tool")
+        assert tool_package["class"] == "CommandLineTool"
+
+        # outer workflow is not deployed since it was not selected
+        resp = self.app.get("/processes/w-nested-outer", headers=self.json_headers, expect_errors=True)
+        assert resp.status_code == 404
+
+    def test_deploy_process_multipart_select_workflow_param(self):
+        """
+        Test the ``w`` query parameter is rejected when combined with a multipart request.
+        """
+        headers = {"Content-Type": f"{ContentType.MULTIPART_MIXED}; boundary=test-boundary"}
+        body = "--test-boundary--\r\n"
+        resp = mocked_sub_requests(self.app, "post", "/processes?w=w-main", data=body,
+                                   headers=headers, only_local=True, expect_errors=True)
+        assert resp.status_code == 400, f"Unexpected response: {resp.status_code}: {resp.json}"
 
     def test_deploy_process_CWL_direct_graph_multi_valid(self):
         """
