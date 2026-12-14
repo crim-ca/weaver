@@ -41,6 +41,13 @@ Typical code review rules for coding best practices still apply.
   - If applicable, examples are provided through the OpenAPI definitions.
   - Docstring provide RFC or OGC references as `seealso` details if relevant for implemented functions.
 
+- [ ] Conformance URIs reflect the implemented standard features.
+
+  - When a change implements, modifies or removes behavior defined by a standard (OGC API, etc.), validate the
+    conformance listing of `get_conformance` in [`weaver/wps_restapi/api.py`](../../../weaver/wps_restapi/api.py).
+  - Follow the manual validation procedure of the [api-conformance](../api-conformance/SKILL.md) skill
+    to detect missing, commented or stale `conf`/`req`/`rec`/`per` URIs.
+
 - [ ] Superfluous comments are avoided.
 
   - Code comments that directly state a behaviour easily interpreted with the code should be avoided.
