@@ -254,6 +254,7 @@ OGC_API_PROC_PART2_EXC_BASE_URI = "https://www.opengis.net/def/exceptions/ogcapi
 OGC_API_PROC_PART2_EXC_IMMUTABLE_PROCESS_URI = f"{OGC_API_PROC_PART2_EXC_BASE_URI}/immutable-process"
 OGC_API_PROC_PART2_EXC_DUPLICATED_PROCESS_URI = f"{OGC_API_PROC_PART2_EXC_BASE_URI}/duplicated-process"
 OGC_API_PROC_PART2_EXC_UNSUPPORTED_MEDIA_TYPE_URI = f"{OGC_API_PROC_PART2_EXC_BASE_URI}/unsupported-media-type"
+OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI = f"{OGC_API_PROC_PART2_EXC_BASE_URI}/workflow-not-found"
 
 OGC_API_PROC_PART4_EXC_BASE_URI = "https://www.opengis.net/def/exceptions/ogcapi-processes-4/1.0"
 OGC_API_PROC_PART4_EXC_LOCKED_URI = f"{OGC_API_PROC_PART4_EXC_BASE_URI}/locked"
@@ -7803,6 +7804,17 @@ class DeployBodyMultipart(Deploy):
     }
 
 
+class DeployQuery(FormatQuery):
+    w = AnyIdentifier(
+        missing=drop,
+        description=(
+            "Identifier of the CWL workflow to deploy when the CWL contains multiple definitions (`$graph`). "
+            "The selected workflow and the sub-steps it references within the CWL are deployed. "
+            "Not supported with multipart requests."
+        ),
+    )
+
+
 class PostProcessesEndpoint(ExtendedMappingSchema):
     # WARNING:
     #   Although each OGC, CWL, Multipart request/response bodies have their respective content-type values, the
@@ -7820,7 +7832,7 @@ class PostProcessesEndpoint(ExtendedMappingSchema):
             "mixture of OGC Application Package and OGC Process Description metadata."
         ),
     )
-    querystring = FormatQuery()
+    querystring = DeployQuery()
 
 
 class PostProcessesEndpointOGC(PostProcessesEndpoint):
@@ -7924,8 +7936,18 @@ class PutProcessBodySchema(Deploy):
     description = "Process re-deployment using an updated version and definition."
 
 
+class PatchProcessContentType(ContentTypeHeader):
+    example = ContentType.APP_JSON
+    default = ContentType.APP_JSON
+    validator = OneOf([ContentType.APP_JSON])
+
+
+class PatchProcessHeaders(RequestHeadersBody):
+    content_type = PatchProcessContentType()
+
+
 class PatchProcessEndpoint(LocalProcessPath):
-    headers = RequestHeadersBody()
+    headers = PatchProcessHeaders()
     querystring = LocalProcessQuery()
     body = PatchProcessBodySchema()
 
