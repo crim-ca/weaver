@@ -71,6 +71,7 @@ from weaver.execute import (
         )
     ]
 )
+@pytest.mark.oac_part5
 def test_prefer_header_execute_mode(headers, support, expected, extra_prefer):
     if extra_prefer and "Prefer" in headers:
         headers["Prefer"] += f", {extra_prefer}" if headers["Prefer"] else extra_prefer
@@ -146,6 +147,7 @@ def test_parse_prefer_header_execute_mode_invalid(prefer_header):
         ),
     ]
 )
+@pytest.mark.oac_part5
 def test_update_preference_applied_return_header(job_return, request_headers, response_headers, expect_headers):
     job = Job(task_id="test")
     if job_return:

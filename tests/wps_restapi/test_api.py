@@ -202,6 +202,72 @@ class GenericApiRoutesTestCase(WpsConfigBase):
         operation = resp.json["paths"][sd.processes_service.path]["options"]
         assert set(operation["tags"]) == {sd.TAG_PROCESSES, sd.TAG_GETCAPABILITIES, sd.TAG_DEPLOY}
 
+    @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
+    def test_openapi_includes_process_options(self):
+        """
+        Tests *OGC API Common Part 5* that the process ``OPTIONS`` operation is included in OpenAPI.
+        """
+        resp = self.app.get(sd.openapi_json_service.path, headers=self.json_headers)
+        assert resp.status_code == 200
+        operation = resp.json["paths"][sd.process_service.path]["options"]
+        assert set(operation["tags"]) == {sd.TAG_PROCESSES, sd.TAG_DESCRIBEPROCESS, sd.TAG_DEPLOY}
+
+    @pytest.mark.oac_part1
+    def test_conformance_problem_details(self):
+        """
+        Tests that advertised *OGC API - Common - Part 1* problem details match API error responses.
+        """
+        response = self.app.get(
+            sd.api_conformance_service.path, params={"category": "all"}, headers=self.json_headers,
+        )
+        assert (
+            "http://www.opengis.net/spec/ogcapi-common-1/1.0/rec/core/problem-details"
+            in response.json["conformsTo"]
+        )
+        for path in ["/processes/missing-common1-process", "/jobs/00000000-0000-0000-0000-000000000000"]:
+            error = self.app.get(path, headers=self.json_headers, status=404)
+            assert error.content_type == ContentType.APP_PROBLEM_JSON
+            assert error.json["title"]
+            assert error.json["type"]
+            assert error.json["status"] == 404
+
+    def test_openapi_process_patch_content_types(self):
+        """
+        Tests that metadata update request media types are exposed in OpenAPI.
+        """
+        response = self.app.get(sd.openapi_json_service.path, headers=self.json_headers)
+        operation = response.json["paths"][sd.process_service.path]["patch"]
+        assert set(operation["requestBody"]["content"]) == set(sd.PatchProcessContentType.validator.choices)
+
+    @pytest.mark.oap_part2
+    @pytest.mark.oac_part5
+    def test_conformance_common_part5(self):
+        """
+        Tests *OGC API Common Part 5* that conformance of implemented requirements is advertised.
+        """
+        resp = self.app.get(sd.api_conformance_service.path, params={"category": "all"}, headers=self.json_headers)
+        assert resp.status_code == 200
+        conformance = set(resp.json["conformsTo"])
+        base = "http://www.opengis.net/spec/ogcapi-common-5/1.0"
+        for ref in [
+            "/conf/create-replace-delete/options",
+            "/conf/update/options",
+            "/req/create-replace-delete/options-op",
+            "/req/create-replace-delete/options-response",
+            "/req/create-replace-delete/options-accept-post",
+            "/req/update/options-accept-patch",
+            "/conf/create-replace-delete/replace-rid",
+            "/conf/create-replace-delete/replace-exceptions",
+            "/conf/update/update-rid",
+            "/req/create-replace-delete/put-rid",
+            "/req/create-replace-delete/put-rid-exception",
+            "/req/update/rid",
+            "/conf/return-resource-representation-in-response/prefer",
+            "/req/return-resource-representation-in-response/response",
+        ]:
+            assert f"{base}{ref}" in conformance
+
     def test_openapi_jobs_create_description(self):
         """
         Ensure the correct docstring is picked up by multiple service decorators across view functions.
