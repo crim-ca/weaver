@@ -36,7 +36,7 @@ from botocore.config import Config as S3Config
 from botocore.exceptions import ClientError, HTTPClientError
 from bs4 import BeautifulSoup
 from celery.app import Celery
-from dateutil.parser import parse as parse_dt
+from dateutil.parser import isoparse, parse as parse_dt
 from multiformats import multibase, multihash
 from mypy_boto3_s3.literals import RegionName
 from packaging.version import Version as PackageVersion
@@ -66,6 +66,7 @@ from werkzeug.utils import secure_filename
 from werkzeug.wrappers import Request as WerkzeugRequest
 from yaml.scanner import ScannerError
 
+from weaver import ogc_definitions as ogc_def
 from weaver.base import Constants, ExtendedEnum
 from weaver.exceptions import WeaverException
 from weaver.formats import (
@@ -241,6 +242,9 @@ SUPPORTED_FILE_SCHEMES = frozenset([
     "vault"
 ])
 
+ISO_DATETIME_REGEX = re.compile(
+    r"^\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2})?)?$"
+)
 # note: word characters also match unicode in this case
 FILE_NAME_LOOSE_PATTERN = re.compile(
     r"^"
@@ -731,7 +735,7 @@ def get_response_profile(request=None, request_headers=None):
 
     Possible locations are, in order of precedence:
 
-        - ``profile`` query parameter.
+        - ``profile`` or ``response[profile]`` query parameter.
         - ``Accept-Profile`` header directly providing the profile :term:`URI`.
         - ``Accept`` :term:`Media-Type` with a ``profile`` parameter.
         - ``Prefer`` header including a ``profile`` parameter.
@@ -749,7 +753,7 @@ def get_response_profile(request=None, request_headers=None):
     :return: Matched profile value if found.
     """
     query_params = get_request_args(request) if request else {}
-    profile_query = query_params.get("profile")
+    profile_query = query_params.get("profile") or query_params.get("response[profile]")
     if profile_query:
         return profile_query or None
 
@@ -1371,6 +1375,207 @@ def localize_datetime(dt, tz_name=None):
     return tz_aware_dt
 
 
+def datetime_rfc3339(dt):
+    # type: (Union[None, str, datetime]) -> Optional[str]
+    """
+    Converts a datetime into :rfc:`3339` UTC representation.
+
+    Naive datetimes are assumed to be UTC. Strings are returned as is.
+    """
+    if dt is None:
+        return None
+    if isinstance(dt, str):
+        return dt
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=pytz.UTC)
+    return localize_datetime(dt, "UTC").strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def parse_datetime(value):
+    # type: (str) -> Optional[datetime]
+    """
+    Parses an :term:`ISO` 8601 date or date-time (as UTC if not specified), or returns ``None`` if not matching.
+    """
+    value = value.strip()
+    if not ISO_DATETIME_REGEX.match(value):
+        return None
+    try:
+        dt = isoparse(value.replace(" ", "T", 1))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=pytz.UTC)
+    return localize_datetime(dt, "UTC")
+
+
+def find_datetimes(value, _depth=0):
+    # type: (Any, int) -> List[datetime]
+    """
+    Finds all :term:`ISO` 8601 date-time values, including bounds of intervals (``start/end``), nested in a value.
+    """
+    if _depth > 8:
+        return []
+    found = []  # type: List[datetime]
+    if isinstance(value, str):
+        parts = value.split("/") if value.count("/") == 1 else [value]
+        for part in parts:
+            dt = parse_datetime(part) if part and part != ".." else None
+            if dt:
+                found.append(dt)
+    elif isinstance(value, dict):
+        for item in value.values():
+            found.extend(find_datetimes(item, _depth + 1))
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            found.extend(find_datetimes(item, _depth + 1))
+    return found
+
+
+def parse_bbox_values(bbox, sizes=(4, 6)):
+    # type: (Union[str, Iterable[Any]], Iterable[int]) -> List[float]
+    """
+    Parses a bounding box defined by a comma-separated string or a sequence of numbers.
+
+    :param bbox: Bounding box coordinates.
+    :param sizes: Accepted number of coordinates.
+    :returns: Coordinates as floating point numbers.
+    :raises ValueError: If the bounding box cannot be parsed or does not contain the expected number of coordinates.
+    """
+    try:
+        if isinstance(bbox, str):
+            bbox = bbox.split(",")
+        elif any(isinstance(val, bool) for val in bbox):
+            raise ValueError
+        coords = [float(val) for val in bbox]
+    except (AttributeError, TypeError, ValueError):
+        raise ValueError(f"Could not parse bbox as a list of floats: {bbox}")
+    if len(coords) not in sizes:
+        raise ValueError(f"Could not parse bbox as a list of {' or '.join(map(str, sizes))} floats: {bbox}")
+    return coords
+
+
+def validate_bbox_wgs84(bbox):
+    # type: (Any) -> Optional[List[float]]
+    """
+    Validates and reduces a bounding box to its 2D ``[minx, miny, maxx, maxy]`` longitude/latitude representation.
+    """
+    if not isinstance(bbox, (list, tuple)) or not all(isinstance(val, (int, float)) for val in bbox):
+        return None
+    try:
+        coords = parse_bbox_values(bbox)
+    except ValueError:
+        return None
+    if len(coords) == 6:
+        coords = [coords[0], coords[1], coords[3], coords[4]]
+    minx, miny, maxx, maxy = coords
+    if not (-180 <= minx <= 180 and -180 <= maxx <= 180 and -90 <= miny <= 90 and -90 <= maxy <= 90):
+        return None
+    if miny > maxy:
+        return None
+    return [minx, miny, maxx, maxy]
+
+
+def merge_bbox(boxes):
+    # type: (List[Optional[List[float]]]) -> Optional[List[float]]
+    """
+    Obtains the largest bounding box that contains all provided ones.
+    """
+    boxes = [box for box in boxes if box]
+    if not boxes:
+        return None
+    return [
+        min(box[0] for box in boxes),
+        min(box[1] for box in boxes),
+        max(box[2] for box in boxes),
+        max(box[3] for box in boxes),
+    ]
+
+
+def is_crs_wgs84(crs):
+    # type: (Any) -> bool
+    """
+    Indicates if the :term:`CRS` reference is absent (assumed default) or one of the known longitude/latitude systems.
+    """
+    if not crs:
+        return True
+    if isinstance(crs, dict):
+        crs = crs.get("uri") or crs.get("href") or (crs.get("properties") or {}).get("name")
+    if not isinstance(crs, str):
+        return False
+    crs = crs.strip()
+    return crs.upper() in [ref.upper() for ref in ogc_def.OGC_DEF_CRS_ANY_EPSG4326]
+
+
+def get_coordinates_bbox(coordinates):
+    # type: (Any) -> Optional[List[float]]
+    """
+    Obtains the bounding box of arbitrarily nested :term:`GeoJSON` coordinates.
+    """
+    points = []  # type: List[Tuple[float, float]]
+    stack = [coordinates]
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (list, tuple)) or not item:
+            continue
+        if all(isinstance(val, (int, float)) and not isinstance(val, bool) for val in item):
+            if len(item) >= 2:
+                points.append((float(item[0]), float(item[1])))
+            continue
+        stack.extend(item)
+    if not points:
+        return None
+    xs, ys = zip(*points)
+    return validate_bbox_wgs84([min(xs), min(ys), max(xs), max(ys)])
+
+
+def get_value_bbox(value):
+    # type: (Any) -> Optional[List[float]]
+    """
+    Obtains the bounding box of an inline value, if it is a :term:`GeoJSON` or a bounding box definition.
+
+    Recognized contents are ``bbox`` members (including :term:`OGC` bounding box values with a ``crs``),
+    :term:`GeoJSON` geometries, features and collections. Others are ignored.
+    """
+    if isinstance(value, list):
+        return merge_bbox([get_value_bbox(item) for item in value])
+    if not isinstance(value, dict):
+        return None
+    if value.get("value") is not None and isinstance(value["value"], (dict, list)):
+        return get_value_bbox(value["value"])
+    if value.get("bbox") is not None:
+        if not is_crs_wgs84(value.get("crs")):
+            return None
+        bbox = validate_bbox_wgs84(value["bbox"])
+        if bbox:
+            return bbox
+    geo_type = value.get("type")
+    if geo_type == "FeatureCollection":
+        return merge_bbox([get_value_bbox(feat) for feat in value.get("features") or []])
+    if geo_type == "Feature":
+        return get_value_bbox(value.get("geometry"))
+    if geo_type == "GeometryCollection":
+        return merge_bbox([get_value_bbox(geom) for geom in value.get("geometries") or []])
+    if geo_type in ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"]:
+        return get_coordinates_bbox(value.get("coordinates"))
+    return None
+
+
+def get_bbox_geometry(bbox):
+    # type: (Optional[List[float]]) -> Optional[JSON]
+    """
+    Generates the :term:`GeoJSON` ``Point`` or ``Polygon`` geometry that corresponds to a bounding box.
+    """
+    if not bbox:
+        return None
+    minx, miny, maxx, maxy = bbox
+    if minx == maxx and miny == maxy:
+        return {"type": "Point", "coordinates": [minx, miny]}
+    return {
+        "type": "Polygon",
+        "coordinates": [[[minx, miny], [maxx, miny], [maxx, maxy], [minx, maxy], [minx, miny]]],
+    }
+
+
 def get_file_header_datetime(dt):
     # type: (datetime) -> str
     """
@@ -1417,6 +1622,61 @@ def create_content_id(resource_id, context_id):
     return f"<{resource_id}@{context_id}>"
 
 
+def compute_file_multihash(file_path, hash_algorithm="sha256"):
+    # type: (str, str) -> bytes
+    """
+    Computes the multihash digest of a file.
+
+    The result is the concatenation of ``<hash-code><digest-length><digest-bytes>``.
+
+    .. seealso::
+        - `Multihash <https://github.com/multiformats/multihash>`_
+        - `multicodec table <https://github.com/multiformats/multicodec/blob/master/table.csv>`_
+
+    :param file_path: Path to the file to compute the digest for.
+    :param hash_algorithm: Hash algorithm to use (default: ``sha256``).
+    :return: Multihash bytes.
+    :raises ValueError: If the file does not exist, cannot be read or the algorithm is not supported.
+    """
+    if not os.path.isfile(file_path):
+        raise ValueError(f"File not found or not accessible: [{file_path}]")
+
+    hash_func = getattr(hashlib, hash_algorithm, None)
+    if not hash_func:
+        raise ValueError(f"Unsupported hash algorithm: [{hash_algorithm}]")
+
+    hash_codes = {
+        "sha256": 0x12,  # sha2-256
+        "sha512": 0x13,  # sha2-512
+        "sha1": 0x11,    # sha1
+        "md5": 0xd5,     # md5
+    }
+    hash_code = hash_codes.get(hash_algorithm)
+    if not hash_code:
+        raise ValueError(f"Hash algorithm [{hash_algorithm}] not supported for multihash encoding")
+
+    hash_obj = hash_func()
+    with open(file_path, "rb") as f:
+        while chunk := f.read(8192):
+            hash_obj.update(chunk)
+    return multihash.wrap(hash_obj.digest(), hash_code)
+
+
+def compute_file_checksum(file_path, hash_algorithm="sha256"):
+    # type: (str, str) -> str
+    """
+    Computes the lowercase hexadecimal multihash of a file, as employed by the :term:`STAC` ``file:checksum`` field.
+
+    .. seealso::
+        :func:`compute_file_digest_multibase` for the equivalent ``digestMultibase`` representation.
+
+    :param file_path: Path to the file to compute the digest for.
+    :param hash_algorithm: Hash algorithm to use (default: ``sha256``).
+    :return: Hexadecimal multihash string.
+    """
+    return compute_file_multihash(file_path, hash_algorithm).hex()
+
+
 def compute_file_digest_multibase(file_path, hash_algorithm="sha256", multibase_encoding="base64"):
     # type: (str, str, str) -> str
     """
@@ -1439,41 +1699,8 @@ def compute_file_digest_multibase(file_path, hash_algorithm="sha256", multibase_
     :return: Multibase-encoded multihash string (e.g., ``mEiB7M...`` for ``base64``, ``zQmdf...`` for ``base58btc``).
     :raises ValueError: If the file does not exist or cannot be read.
     """
-
-    if not os.path.isfile(file_path):
-        raise ValueError(f"File not found or not accessible: [{file_path}]")
-
-    # Compute the file hash
-    hash_func = getattr(hashlib, hash_algorithm, None)
-    if not hash_func:
-        raise ValueError(f"Unsupported hash algorithm: [{hash_algorithm}]")
-
-    hash_obj = hash_func()
-    with open(file_path, "rb") as f:
-        while chunk := f.read(8192):
-            hash_obj.update(chunk)
-    digest = hash_obj.digest()
-
-    # Create multihash (includes hash algorithm identifier)
-    # Map common hash algorithms to multihash codes
-    # See: `multicodec table <https://github.com/multiformats/multicodec/blob/master/table.csv>`_
-    hash_codes = {
-        "sha256": 0x12,  # sha2-256
-        "sha512": 0x13,  # sha2-512
-        "sha1": 0x11,    # sha1
-        "md5": 0xd5,     # md5
-    }
-    hash_code = hash_codes.get(hash_algorithm)
-    if not hash_code:
-        raise ValueError(f"Hash algorithm [{hash_algorithm}] not supported for multihash encoding")
-
-    # Encode as multihash: <hash-code><digest-length><digest-bytes>
-    mhash = multihash.wrap(digest, hash_code)
-
-    # Encode with multibase
-    digest_multibase = multibase.encode(mhash, multibase_encoding)
-
-    return digest_multibase
+    mhash = compute_file_multihash(file_path, hash_algorithm)
+    return multibase.encode(mhash, multibase_encoding)
 
 
 def get_href_headers(
@@ -1639,6 +1866,23 @@ def get_href_headers(
     return headers
 
 
+def make_link_json(href, rel, title=None, media_type=None, **kwargs):
+    # type: (str, str, Optional[str], Optional[str], **Any) -> Link
+    """
+    Creates a :term:`JSON` link representation with optional metadata and extension fields.
+
+    .. seealso::
+        :func:`make_link_header` for the HTTP ``Link`` header representation.
+    """
+    link = {"href": href, "rel": rel}  # type: Link
+    if media_type:
+        link["type"] = media_type
+    if title:
+        link["title"] = title
+    link.update(kwargs)  # type: ignore
+    return link
+
+
 def make_link_header(
     href,           # type: Union[str, Link]
     hreflang=None,  # type: Optional[str]
@@ -1646,6 +1890,7 @@ def make_link_header(
     type=None,      # type: Optional[str]  # noqa
     title=None,     # type: Optional[str]
     charset=None,   # type: Optional[str]
+    profile=None,   # type: Optional[str]
     **kwargs,       # type: Optional[str]
 ):                  # type: (...) -> str
     """
@@ -1665,6 +1910,7 @@ def make_link_header(
         type = type or href.get("type")  # noqa
         title = title or href.get("title")
         charset = charset or href.get("charset")  # noqa
+        profile = profile or href.get("profile")
         hreflang = hreflang or href.get("hreflang")
         href = href["href"]
     if not rel:
@@ -1674,6 +1920,8 @@ def make_link_header(
         link += f"; type=\"{type}\""
     if charset:
         link += f"; charset=\"{charset}\""
+    if profile:
+        link += f"; profile=\"{profile}\""
     if title:
         link += f"; title=\"{title}\""
     if hreflang:
