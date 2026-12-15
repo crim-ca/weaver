@@ -18,6 +18,7 @@ from pyramid.settings import asbool
 
 from weaver.database import get_db
 from weaver.exceptions import ProcessNotFound, ServiceException, log_unhandled_exceptions
+from weaver.execute import ExecuteReturnPreference, parse_prefer_header_return
 from weaver.formats import (
     ContentType,
     OutputFormat,
@@ -93,9 +94,32 @@ def options_processes(request):
     """
     Returns the methods supported by the process listing and deployment endpoint.
     """
+    # FIXME: Common Part 5 'options-response' requires 200, but 204 is employed (no body), see ogcapi-features#1137
+    # https://github.com/opengeospatial/ogcapi-features/issues/1137
     return HTTPNoContent(headers={
         "Allow": "GET, POST, OPTIONS",
         "Accept-Post": ", ".join(sorted(sd.DeployContentTypeAny.validator.choices)),
+        "Vary": "Accept, Prefer",
+    })
+
+
+@sd.process_service.options(tags=[sd.TAG_PROCESSES, sd.TAG_DESCRIBEPROCESS, sd.TAG_DEPLOY])
+@log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
+def options_local_process(request):
+    # type: (PyramidRequest) -> HTTPNoContent
+    """
+    Returns the methods supported by the process description, replacement, update and removal endpoint.
+
+    Immutable processes only allow reading their description.
+    """
+    process = get_process(request=request)
+    # FIXME: Common Part 5 'options-response' requires 200, but 204 is employed (no body), see ogcapi-features#1137
+    # https://github.com/opengeospatial/ogcapi-features/issues/1137
+    if not process.mutable:
+        return HTTPNoContent(headers={"Allow": "GET, OPTIONS", "Vary": "Accept, Prefer"})
+    return HTTPNoContent(headers={
+        "Allow": "GET, PUT, PATCH, DELETE, OPTIONS",
+        "Accept-Patch": ", ".join(sorted(sd.PatchProcessContentType.validator.choices)),
         "Vary": "Accept, Prefer",
     })
 
@@ -143,7 +167,16 @@ def get_processes(request):
         })
 
     links = asbool(params.get("links", True))
-    detail = asbool(params.get("detail", True))
+    prefer_return = parse_prefer_header_return(request.headers)
+    prefer_applied = []
+    if "detail" in request.params:
+        detail = asbool(params["detail"])
+    elif prefer_return in [ExecuteReturnPreference.MINIMAL, ExecuteReturnPreference.REPRESENTATION]:
+        # 'detail' query is the equivalent of 'Prefer: return', and takes precedence when both are provided
+        detail = prefer_return == ExecuteReturnPreference.REPRESENTATION
+        prefer_applied.append(f"return={prefer_return}")
+    else:
+        detail = True
     ignore = asbool(params.get("ignore", True))
     if guess_target_format(request) == ContentType.TEXT_HTML:
         detail = ignore = True
@@ -220,7 +253,9 @@ def get_processes(request):
         request.response.headers["Content-Profile"] = sd.OGC_API_PROC_PROFILE_PROC_LIST_URI
         bracket_handling = getattr(request, "metadata_bracket_handling", None)
         if bracket_handling:
-            request.response.headers["Preference-Applied"] = f"handling={bracket_handling}"
+            prefer_applied.append(f"handling={bracket_handling}")
+        if prefer_applied:
+            request.response.headers["Preference-Applied"] = "; ".join(prefer_applied)
         return Box(body)
 
     except ServiceException as exc:
@@ -278,7 +313,9 @@ def add_local_process(request):
     """
     Register a local process.
     """
-    return deploy_process_from_payload(request.text, request)  # use text to allow parsing JSON, YAML, Multipart, etc.
+    # use text to allow parsing JSON, YAML, Multipart, etc.
+    # use raw params since an empty 'w' must be reported as an error rather than silently ignored
+    return deploy_process_from_payload(request.text, request, workflow_id=request.params.get("w"))
 
 
 @sd.process_service.put(
@@ -304,6 +341,7 @@ def put_local_process(request):
 @sd.process_service.patch(
     tags=[sd.TAG_PROCESSES, sd.TAG_DEPLOY],
     schema=sd.PatchProcessEndpoint(),
+    content_type=sd.PatchProcessContentType.validator.choices,
     renderer=OutputFormat.JSON,
     response_schemas=sd.patch_process_responses,
 )

@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 import pytest
 from parameterized import parameterized
 
-from tests.functional import TEST_DATA_ROOT
 from tests.functional.utils import ResourcesUtil, WpsConfigBase
+from tests.resources import RESOURCES_PATH
 from tests.utils import mocked_execute_celery, mocked_sub_requests, mocked_wps_output
 from weaver.formats import ContentType, OutputFormat
 from weaver.provenance import ProvenanceFormat, ProvenancePathType
@@ -269,7 +269,7 @@ class TestJobProvenance(TestJobProvenanceBase):
         # Verify PROV context, but then replace it with local one to avoid network accesses
         try:
             idx = prov["@context"].index("https://openprovenance.org/prov-jsonld/context.jsonld")
-            prov["@context"][idx] = f"file://{TEST_DATA_ROOT}/prov_context.jsonld"
+            prov["@context"][idx] = f"file://{RESOURCES_PATH}/prov_context.jsonld"
         except ValueError:
             pytest.fail("PROV-JSONLD context missing from @context")
         assert "@graph" in prov, "PROV-JSONLD must contain @graph"

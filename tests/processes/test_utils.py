@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import tempfile
+from copy import deepcopy
 from email.mime.text import MIMEText
 from typing import cast
 
@@ -42,7 +43,8 @@ from weaver.processes.utils import (  # noqa: W0212
     register_wps_processes_from_config,
     resolve_cwl_graph,
     resolve_deployment_order,
-    resolve_process_reference
+    resolve_process_reference,
+    select_cwl_graph_workflow
 )
 from weaver.utils import Version, VersionLevel
 from weaver.wps_restapi import swagger_definitions as sd
@@ -491,7 +493,7 @@ class TestMultipartDeployment:
     branches that are difficult to reach through integration tests.
     """
 
-    @pytest.mark.parametrize("content,request_obj,expected,should_raise", [
+    @pytest.mark.parametrize(["content", "request_obj", "expected", "should_raise"], [
         # Test with bytes input
         (b"test content", None, b"test content", False),
         # Test with string input
@@ -1451,7 +1453,110 @@ class TestMultipartDeployment:
         assert original_package == package
         assert "$graph" in original_package
 
-    @pytest.mark.parametrize("packages,expected_tool_count,expected_workflow", [
+    def test_select_cwl_graph_workflow_with_substeps(self):
+        """
+        Test :func:`select_cwl_graph_workflow` keeps only the selected workflow and its referenced sub-steps.
+
+        Steps referencing processes outside the ``$graph`` (pre-deployed) must remain as references.
+        """
+        package = {
+            "cwlVersion": "v1.2",
+            "$namespaces": {"test": "http://example.com/"},
+            "$graph": [
+                {"class": "CommandLineTool", "id": "#tool-1"},
+                {"class": "CommandLineTool", "id": "#tool-2"},
+                {"class": "CommandLineTool", "id": "#unused"},
+                {
+                    "class": "Workflow",
+                    "id": "#other",
+                    "steps": {"s": {"run": "#unused", "in": {}, "out": []}},
+                },
+                {
+                    "class": "Workflow",
+                    "id": "#main",
+                    "steps": [
+                        {"id": "a", "run": "#tool-1", "in": {}, "out": []},
+                        {"id": "b", "run": {"class": "Workflow", "steps": {"c": {"run": "tool-2"}}}},
+                        {"id": "c", "run": "already-deployed", "in": {}, "out": []},
+                    ],
+                },
+            ],
+        }
+        original = deepcopy(package)
+        result = select_cwl_graph_workflow(package, "main")
+        assert package == original, "input package must not be modified"
+        assert result["cwlVersion"] == "v1.2"
+        assert result["$namespaces"] == package["$namespaces"]
+        assert [item["id"] for item in result["$graph"]] == ["#tool-1", "#tool-2", "#main"]
+        assert result["$graph"][-1]["steps"][2]["run"] == "already-deployed"
+
+    def test_select_cwl_graph_workflow_tool(self):
+        """
+        Test :func:`select_cwl_graph_workflow` with a selected item without any sub-step.
+        """
+        package = {
+            "cwlVersion": "v1.2",
+            "$graph": [
+                {"class": "CommandLineTool", "id": "#tool-1"},
+                {"class": "CommandLineTool", "id": "#tool-2"},
+            ],
+        }
+        result = select_cwl_graph_workflow(package, "#tool-2")
+        assert result["$graph"] == [{"class": "CommandLineTool", "id": "#tool-2"}]
+
+    def test_select_cwl_graph_workflow_repeated_substep(self):
+        """
+        Test :func:`select_cwl_graph_workflow` keeps a single definition for a sub-step referenced multiple times.
+        """
+        package = {
+            "cwlVersion": "v1.2",
+            "$graph": [
+                {"class": "CommandLineTool", "id": "#tool"},
+                {
+                    "class": "Workflow",
+                    "id": "#main",
+                    "steps": {
+                        "a": {"run": "#tool", "in": {}, "out": []},
+                        "b": {"run": "#tool", "in": {}, "out": []},
+                    },
+                },
+            ],
+        }
+        result = select_cwl_graph_workflow(package, "main")
+        assert [item["id"] for item in result["$graph"]] == ["#tool", "#main"]
+
+    @pytest.mark.parametrize(["package", "workflow_id", "error_type"], [
+        (
+            {"cwlVersion": "v1.2", "$graph": [{"class": "Workflow", "id": "#main"}]},
+            "unknown",
+            sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI,
+        ),
+        (
+            {"cwlVersion": "v1.2", "class": "CommandLineTool", "id": "tool"},
+            "tool",
+            sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI,
+        ),
+        (
+            {"cwlVersion": "v1.2", "class": "Workflow", "id": "main", "steps": {"a": {"run": "deployed"}}},
+            "main",
+            sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI,
+        ),
+        (
+            {"cwlVersion": "v1.2", "$graph": [{"class": "Workflow", "id": "#main"}]},
+            "",
+            sd.OGC_API_PROC_PART1_EXC_INVALID_PARAMETER_URI,
+        ),
+    ], ids=["unknown_id", "no_graph", "workflow_nothing_nested", "empty_id"])
+    def test_select_cwl_graph_workflow_errors(self, package, workflow_id, error_type):
+        """
+        Test :func:`select_cwl_graph_workflow` reports the relevant error when selection cannot be resolved.
+        """
+        with pytest.raises(HTTPBadRequest) as exc_info:
+            select_cwl_graph_workflow(package, workflow_id)
+        assert exc_info.value.json["type"] == error_type
+        assert exc_info.value.json["status"] == 400
+
+    @pytest.mark.parametrize(["packages", "expected_tool_count", "expected_workflow"], [
         ([{"class": "Workflow", "id": "test-workflow"}], 0, "workflow"),
         ([{"class": "CommandLineTool", "id": "test-tool"}], 1, None),
         ([{"class": "ExpressionTool", "id": "test-expr"}], 1, None),
@@ -1674,7 +1779,7 @@ class TestMultipartDeployment:
             assert exc_info.value.json is not None
             assert "Failed to parse multipart content" in exc_info.value.json.get("title", "")
 
-    @pytest.mark.parametrize("content_type,expected", [
+    @pytest.mark.parametrize(["content_type", "expected"], [
         ("multipart/related; boundary=----Boundary; start=workflow-main", "workflow-main"),
         ('multipart/related; boundary=----Boundary; start="workflow-main"', "workflow-main"),
         ("multipart/related; boundary=----Boundary; start=<workflow-main>", "workflow-main"),
@@ -1740,7 +1845,7 @@ class TestMultipartDeployment:
         result = _extract_multipart_profile(part)
         assert result == expected
 
-    @pytest.mark.parametrize("content,content_type,should_parse", [
+    @pytest.mark.parametrize(["content", "content_type", "should_parse"], [
         (json.dumps({"cwlVersion": "v1.2", "class": "CommandLineTool", "id": "test-tool"}),
          ContentType.APP_CWL_JSON, True),
         ("{ not valid json", ContentType.APP_JSON, False),

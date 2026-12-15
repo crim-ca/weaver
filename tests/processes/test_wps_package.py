@@ -32,7 +32,7 @@ from pywps.inout.storage.file import FileStorageBuilder
 from pywps.validator import emptyvalidator, get_validator
 from pywps.validator.mode import MODE
 
-from tests.functional import TEST_DATA_ROOT
+from tests.resources import RESOURCES_PATH
 from tests.utils import assert_equal_any_order
 from weaver.datatype import Job, Process
 from weaver.exceptions import PackageExecutionError, PackageTypeError
@@ -68,6 +68,7 @@ from weaver.processes.wps_package import (
     _patch_wps_process_description_url,
     _update_package_compatibility,
     _update_package_metadata,
+    flatten_cwl_inline_runs,
     format_extension_validator,
     get_application_requirement,
     mask_process_inputs
@@ -253,6 +254,41 @@ def test_directory_nested_storage_preserves_root_name():
         assert result_url == f"https://example.com/wps-outputs/job/{output_id}/{root_name}/"
         assert os.path.isfile(os.path.join(expected_root, "zarr.json"))
         assert os.path.isfile(os.path.join(expected_root, "data", "chunks", "0"))
+
+
+def test_flatten_cwl_inline_runs():
+    """
+    Test :func:`flatten_cwl_inline_runs` extracts nested definitions with ``id`` into the equivalent ``$graph``.
+    """
+    tool = {"class": "CommandLineTool", "id": "tool"}
+    inner = {"class": "Workflow", "id": "inner", "steps": {"t": {"run": tool}}}
+    package = {
+        "cwlVersion": "v1.2",
+        "class": "Workflow",
+        "id": "outer",
+        "steps": {"i": {"run": inner}, "anonymous": {"run": {"class": "CommandLineTool"}}},
+    }
+    original = copy.deepcopy(package)
+    result = flatten_cwl_inline_runs(package)
+    assert package == original, "input package must not be modified"
+    assert result["cwlVersion"] == "v1.2"
+    assert [item["id"] for item in result["$graph"]] == ["outer", "tool", "inner"]
+    assert result["$graph"][0]["steps"]["i"]["run"] == "inner"
+    assert result["$graph"][2]["steps"]["t"]["run"] == "tool"
+    assert result["$graph"][0]["steps"]["anonymous"]["run"] == {"class": "CommandLineTool"}
+
+
+def test_flatten_cwl_inline_runs_nothing_nested():
+    """
+    Test :func:`flatten_cwl_inline_runs` returns the package as is when no nested definition provides an ``id``.
+    """
+    package = {
+        "cwlVersion": "v1.2",
+        "class": "Workflow",
+        "id": "main",
+        "steps": {"a": {"run": "deployed"}, "b": {"run": {"class": "CommandLineTool"}}},
+    }
+    assert flatten_cwl_inline_runs(package) is package
 
 
 @pytest.mark.parametrize(
@@ -1087,7 +1123,7 @@ def test_wps_package_make_outputs_file_array_with_format(ctype, cwl_ns_fmt, cwl_
         cwl_out_test_array = []
         for _ in range(3):
             test_file = os.path.join(tmpdir, "test.nc")
-            shutil.copyfile(os.path.join(TEST_DATA_ROOT, "test.nc"), test_file)
+            shutil.copyfile(os.path.join(RESOURCES_PATH, "test.nc"), test_file)
             cwl_out_file = {
                 "class": PACKAGE_FILE_TYPE,
                 "location": f"file://{test_file}",

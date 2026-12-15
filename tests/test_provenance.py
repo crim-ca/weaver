@@ -4,13 +4,22 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+from prov import constants as prov_const
 from prov.identifier import QualifiedName
-from prov.model import Namespace
+from prov.model import Namespace, ProvDocument, ProvMembership
 
 from tests import resources
 from weaver import WEAVER_SCHEMA_DIR
+from weaver.datatype import Job
 from weaver.formats import ContentType, OutputFormat
-from weaver.provenance import ProvenanceFormat, ProvenancePathType, _prov_value, convert_to_prov_chain
+from weaver.provenance import (
+    ORE_NAMESPACE,
+    ProvenanceFormat,
+    ProvenancePathType,
+    WeaverResearchObject,
+    _prov_value,
+    convert_to_prov_chain
+)
 
 
 @pytest.mark.prov
@@ -279,3 +288,35 @@ def test_prov_value():
     assert _prov_value(ex1) == "http://example.org/ex1"
     ex2 = [1, 2, 3]
     assert _prov_value(ex2) == str(ex2)
+
+
+@pytest.mark.prov
+def test_research_object_collection_members():
+    settings = {"weaver.url": "https://example.com/weaver", "weaver.wps_restapi_collection": "true"}
+    job = Job(task_id="a3d7d7a1-6c5e-4f3b-9b83-2a3b1f3a8c11")
+    job_urn = job.uuid.urn
+    document = ProvDocument()
+    document.add_namespace("urn", "urn:")
+    document.add_namespace("ore", ORE_NAMESPACE)
+    document.activity(job_urn)
+    for name in ["results", "collection"]:
+        document.entity(f"{job_urn}:{name}", {prov_const.PROV_TYPE: prov_const.PROV["Collection"]})
+    ro = WeaverResearchObject.__new__(WeaverResearchObject)
+    ro.job = job
+    ro.settings = settings
+    ro.prov_document = document
+
+    ro.add_collection_members({"output": {"location": "file:///tmp/out.txt"}, "literal": "value", "empty": []})
+
+    results_url = job.results_url(settings)
+    member_id = f"{job_urn}:results:output"
+    member = document.get_record(member_id)[0]
+    assert member.get_attribute(prov_const.PROV_LOCATION) == {f"{results_url}/output"}
+    assert not document.get_record(f"{job_urn}:results:literal")
+    members = {(rel.args[0].localpart, rel.args[1].localpart) for rel in document.get_records(ProvMembership)}
+    assert len(members) == 2
+    for name in ["results", "collection"]:
+        parent = document.get_record(f"{job_urn}:{name}")[0]
+        aggregated = {val.uri if hasattr(val, "uri") else str(val) for val in parent.get_attribute("ore:aggregates")}
+        assert len(aggregated) == 1
+        assert member_id.split(":", 1)[1] in next(iter(aggregated))
