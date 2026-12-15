@@ -148,6 +148,8 @@ Changes:
 
 Fixes:
 ------
+- Advertise the `OGC API - Processes Part 1 Core v2.0` ``/conf/remote-collections`` class and correct its
+  access requirement URI to use ``/req/remote-collections/access``.
 - Fix missing commas in the conformance classes list that merged consecutive ``process-execute`` entries
   into a single invalid string.
 - Disable MongoDB service container logs in CI to avoid verbose cleanup output.

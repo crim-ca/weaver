@@ -7,8 +7,10 @@ license: Apache-2.0
 compatibility: Requires Weaver API access.
 metadata:
   category: system-information
-  version: 1.0.0
+  version: 1.1.0
   author: CRIM
+  contributors:
+    - Francis Charette Migneault
 allowed-tools: http_request
 ---
 
@@ -27,13 +29,17 @@ Retrieve OGC API - Processes conformance classes implemented by Weaver.
 
 ## Parameters
 
-None required.
+Optional `category`: `conf` (default), `req`, `rec`, `per` or `all`.
+The default lists conformance classes only. Use `all` when reviewing requirements, recommendations and permissions.
 
 ## CLI Usage
 
 ```bash
 # Get conformance classes
 weaver conformance -u $WEAVER_URL
+
+# Include requirements, recommendations and permissions
+weaver conformance -u $WEAVER_URL --category all
 
 # Check specific feature support
 weaver conformance -u $WEAVER_URL | grep -i "deploy"
@@ -63,6 +69,10 @@ if "http://www.opengis.net/spec/ogcapi-processes-2/1.0/conf/deploy-replace-undep
 ```bash
 curl -X GET \
   "${WEAVER_URL}/conformance"
+
+# Include every category when validating the listing
+curl -X GET \
+  "${WEAVER_URL}/conformance?category=all"
 ```
 
 ## Returns
@@ -70,14 +80,14 @@ curl -X GET \
 ```json
 {
   "conformsTo": [
-    "https://www.opengis.net/spec/ogcapi-processes-1/1.0/conf/core",
-    "https://www.opengis.net/spec/ogcapi-processes-1/1.0/conf/ogc-process-description",
-    "https://www.opengis.net/spec/ogcapi-processes-1/1.0/conf/json",
-    "https://www.opengis.net/spec/ogcapi-processes-1/1.0/conf/job-list",
-    "https://www.opengis.net/spec/ogcapi-processes-2/1.0/conf/deploy-replace-undeploy",
-    "https://www.opengis.net/spec/ogcapi-processes-3/0.0/conf/workflows",
-    "https://www.opengis.net/spec/ogcapi-processes-4/1.0/conf/job-management",
-    "https://www.opengis.net/spec/ogcapi-processes-5/1.0/conf/provenance"
+    "http://www.opengis.net/spec/ogcapi-processes-1/1.0/conf/core",
+    "http://www.opengis.net/spec/ogcapi-processes-1/1.0/conf/ogc-process-description",
+    "http://www.opengis.net/spec/ogcapi-processes-1/1.0/conf/json",
+    "http://www.opengis.net/spec/ogcapi-processes-1/1.0/conf/job-list",
+    "http://www.opengis.net/spec/ogcapi-processes-2/1.0/conf/deploy-replace-undeploy",
+    "http://www.opengis.net/spec/ogcapi-processes-3/0.0/conf/workflows",
+    "http://www.opengis.net/spec/ogcapi-processes-4/1.0/conf/job-management",
+    "http://www.opengis.net/spec/ogcapi-processes-5/1.0/conf/provenance"
   ]
 }
 ```
@@ -87,12 +97,26 @@ curl -X GET \
 
 ## Conformance Classes
 
-### OGC API - Processes Part 1: Core
+### OGC API - Common, Records and CQL2
+
+- Common Part 1: Shared API requirements and recommendations, including problem details.
+- Common Part 2 `simple-query`: Query parameter conventions used for discovery.
+- Common Part 5: Create, replace, delete, update, handling and return-representation capabilities.
+- Records Part 1: `autodiscovery`, `local-resources-catalog`, query parameters, sorting, filtering and `cql-filter`.
+- CQL2: `basic-cql2`, `cql2-json` and `cql2-text` for process and job filtering.
+
+The discovery endpoints include `/queryables/processes`, `/queryables/jobs`, `/sortables/processes`
+and `/sortables/jobs`, with catalog links from `/queryables` and `/sortables`.
+
+### OGC API - Processes Part 1: Core (v1.0 and v2.0)
 
 - `core`: Basic process execution
 - `ogc-process-description`: Standard process descriptions
 - `json`: JSON encoding support
 - `job-list`: Job listing capability
+- `collection-input`: Using collection URI for process execution
+- `collection-output`: Producing a job collection output (staging or STAC API, see [Enable Settings](#enable-settings)).
+- `remote-collections`: Accessing remote collections for process inputs.
 
 ### OGC API - Processes Part 2: Deploy, Replace, Undeploy (DRU)
 
@@ -102,8 +126,18 @@ curl -X GET \
 
 ### OGC API - Processes Part 3: Workflows and Chaining
 
-- `workflows`: Workflow execution support
-- `chaining`: Process chaining capabilities
+- `cwl-workflows`: Workflow execution support using CWL
+- `nested-processes`: Process chaining capabilities using nested definition in parent process inputs
+- `remote-core-processes`: Capability to invoke remote processes in nested definition
+- `collection-input`: (ported to Core v2.0)
+- `collection-output`: (ported to Core v2.0)
+- `remote-collections`: (ported to Core v2.0)
+
+> [!NOTE]
+> The `input-fields-modifiers` are partially ported to Core v2.0, only in `collection` case, and are supported by
+> forwarding the parameters to the corresponding `data-access-mechanism` when it supports them.
+> Both `output-fields-modifiers` and input `properties` are not supported since they involve modifying data
+> (see [crim-ca/weaver#750](https://github.com/crim-ca/weaver/issues/750)).
 
 ### OGC API - Processes Part 4: Job Management
 
@@ -131,7 +165,10 @@ Only consider the conformance classes and URIs relevant to the context of the mo
 Unless explicitly requested, it is not expected to verify every conformance URI of the listing each time.
 
 1. Locate the listing in `get_conformance` of [`weaver/wps_restapi/api.py`](../../../weaver/wps_restapi/api.py).
-   The URIs are grouped per standard using base variables (e.g.: `ogcapi_proc_part4`, `ogcapi_proc_apppkg`).
+   The URIs are grouped per standard using `sd.` constants from
+   [`swagger_definitions.py`](../../../weaver/wps_restapi/swagger_definitions.py)
+   (e.g.: `sd.OGC_API_PROC_PART4_BASE_URI`, `sd.OGC_API_PROC_EOAP_BP_BASE_URI`).
+   Reuse these constants, adding a shared base constant when needed instead of defining local URI bases.
 2. Identify the standard, version and conformance class (`conf`) related to the change.
 3. Look up the related `conf`, `req`, `rec` and `per` definitions in the standard
    (see [Finding Document References](#finding-document-references)).
@@ -161,9 +198,14 @@ class remains unimplemented. Only the implemented URIs are listed, and the unimp
 respective position with a `FIXME` explaining why.
 
 Sub-requirements follow the order of the standard's document when possible.
-Features (conformance classes) are listed in the order of their standard and part
-(e.g.: Common, Part 1, Part 2, ... Part 5, then other specifications).
+Keep each standard's parts together. Group Common Part 1, Part 2 and Part 5 consecutively,
+followed by Records and CQL2, then Processes parts in order.
+Commented pending URIs also belong with their standard, such as Common Part 1 `/req/umd-collection`.
 Comments explaining unsupported items (`FIXME` with issue links) stay adjacent to the URI they refer to.
+
+Preserve the exact URI scheme, version and requirement name specified by the standard.
+When merging changes, retain the updated requirement names and feature conditions before converting URI bases
+to the shared `sd.` constants. Ensure every list item has a comma so adjacent strings do not concatenate.
 
 ### Enable Settings
 
@@ -171,12 +213,37 @@ The listing is conditional on settings for features that can be turned on or off
 When a change touches a feature, verify the related `weaver.*` settings are considered, such that the URIs
 are only reported when the feature is actually active. Existing examples in `get_conformance`:
 
-| Setting                   | Impact                                                                           |
-| ------------------------- | -------------------------------------------------------------------------------- |
-| `weaver.wps`              | Enables WPS endpoints. Controls `ows_wps_conformance` URIs.                      |
-| `weaver.wps_restapi`      | Enables the *OGC API - Processes* endpoints. Controls the whole `ogcapi_*` list. |
-| `weaver.wps_restapi_html` | Enables HTML responses. Controls `rec/core/html`.                                |
-| `weaver.cwl_prov`         | Enables provenance. Controls the Part 5 `provenance` URIs.                       |
+| Setting                                     | Impact                                                            |
+| ------------------------------------------- | ----------------------------------------------------------------- |
+| `weaver.wps`                                | Enables WPS endpoints. Controls `ows_wps_conformance` URIs.       |
+| `weaver.wps_restapi`                        | Enables the *OGC API - Processes* endpoints.                      |
+| `weaver.wps_restapi_html`                   | Enables HTML responses. Controls `rec/core/html`.                 |
+| `weaver.cwl_prov`                           | Enables provenance. Controls the Part 5 `provenance` URIs.        |
+| `weaver.job_collection`                     | Enables job collection outputs and their shared conformance URIs. |
+| `weaver.job_collection_stac_api_public_url` | Adds API-only URIs when job collections are enabled.              |
+
+Use the `ogcapi_*` variables that normalize the settings for dynamically populating the conformance URIs that depend
+on their configuration.
+
+When URIs depend on multiple configuration options simultaneously, create a distinct list for their composed
+combination to preserve a consistent flat list representation. Avoid complex nested lists and redundant parentheses.
+For example:
+
+```python
+conformance = ([
+        # common_uris ...
+    ] + ([
+        # collection_output_uris ...
+    ] if ogcapi_proc_job_collection_output else [])
+    + ([
+        # collection_output_api_uris ...
+    ] if ogcapi_proc_job_collection_output and ogcapi_proc_job_collection_output_api else [])
+)
+```
+
+Shared URIs apply to both static-file and API collection outputs.
+API-only URIs include `data-access-mechanisms`, `landing-page` and `landing-page-response`.
+Do not advertise API-only URIs when job collection outputs are disabled, even if an API URL is configured.
 
 For any new feature toggle, ensure that:
 
@@ -187,6 +254,10 @@ For any new feature toggle, ensure that:
   [`config/weaver.ini.example`](../../../config/weaver.ini.example)
   (if applicable) and that the default matches the one used for the conformance condition.
 - the frontpage (`api_frontpage_body`) and related links are consistent with the same setting.
+
+Reuse the affected feature's existing behavioral tests rather than introducing one test for each static conformance URI.
+For example, a test evaluating a collection output should have the corresponding configuration setting enabled in the
+test class, and the API should report its conformance URI.
 
 ### Finding Document References
 
