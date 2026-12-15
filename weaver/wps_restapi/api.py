@@ -624,9 +624,7 @@ def get_conformance(category, settings):
         f"{ogcapi_proc_part2}/conf/cwl",
         f"{ogcapi_proc_part2}/conf/cwl/execution-unit-by-ref",
         f"{ogcapi_proc_part2}/conf/cwl/execution-unit-by-val",
-        # FIXME: multi-CWL $graph (class: Workflow), must allow section of 1 with 'w' query param
-        # (https://github.com/crim-ca/weaver/issues/739)
-        # f"{ogcapi_proc_part2}/conf/cwl/w-param",
+        f"{ogcapi_proc_part2}/conf/cwl/w-param",
         # f"{ogcapi_proc_part2}/conf/cwl/exception-workflow-not-found",
         # FIXME: support 'docker' direct deployment without CWL?
         # f"{ogcapi_proc_part2}/conf/docker",
