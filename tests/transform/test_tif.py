@@ -1,7 +1,11 @@
 import os
+import struct
 
 import numpy as np
+import pytest
+import rasterio
 from PIL import Image
+from rasterio.transform import from_origin
 
 from weaver.transform.tiff import Tiff, normalize_band
 
@@ -127,3 +131,53 @@ def test_multipage_detection():
     images = tiff_multi.get_images()
     assert isinstance(images, list), "get_images should return a list"
     assert len(images) > 0, "get_images should return at least one image"
+
+
+@pytest.mark.parametrize(
+    ["header", "expect"],
+    [
+        (b"II*\x00" + struct.pack("<I", 8), "little-endian"),
+        (b"MM\x00*" + struct.pack(">I", 8), "big-endian"),
+        (b"not a tiff", None),
+    ],
+)
+def test_tiff_byte_order(tmp_path, header, expect):
+    """
+    Test detection of the byte order from TIFF headers.
+    """
+    path = tmp_path / "test.tif"
+    path.write_bytes(header)
+    assert Tiff.get_byte_order(str(path)) == expect
+    assert Tiff.get_byte_order(str(tmp_path / "missing.tif")) is None
+
+
+def test_tiff_bbox():
+    """
+    Test retrieval of the longitude/latitude bounding box of a GeoTIFF.
+    """
+    with Tiff(WILDFIRES_TIF_PATH) as tiff:
+        expected = [-121.54833984375, 39.85839843749999, -120.9287109375, 40.31103515624999]
+        assert tiff.get_bbox() == pytest.approx(expected)
+    with Tiff(DUBAI_TIF_PATH) as tiff:
+        assert tiff.get_bbox() is None, "Raster without CRS must not provide a bounding box."
+
+
+def test_tiff_bbox_projected_crs(tmp_path):
+    """
+    Tests conversion of projected raster bounds into longitude and latitude.
+    """
+    path = tmp_path / "projected.tif"
+    with rasterio.open(
+        path,
+        mode="w",
+        driver="GTiff",
+        height=1,
+        width=1,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:3857",
+        transform=from_origin(0, 1000, 1000, 1000),
+    ) as dataset:
+        dataset.write(np.zeros((1, 1), dtype=np.uint8), 1)
+    with Tiff(str(path)) as tiff:
+        assert tiff.get_bbox() == pytest.approx([0, 0, 1000 / 111319.49, 1000 / 111319.49])

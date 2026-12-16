@@ -12,8 +12,89 @@ Changes
 
 Changes:
 --------
+- Add ``Tiff.get_bbox`` for GeoTIFF bounding boxes in WGS 84 and ``Tiff.get_byte_order`` for TIFF byte-order metadata.
+- Add static `STAC` Collections and Items for successful `Job` results under ``{jobID}-collection/``.
+  The directory contains a STAC ``collection.json``, ``items/index.json`` (*GeoJSON FeatureCollection*)
+  and one STAC Item per aligned result instance.
+  The documents conform to `STAC Core 1.1.0 <https://docs.ogc.org/cs/25-004/25-004.html>`_ and derive their extents
+  from the results (partial implementation of `#683 <https://github.com/crim-ca/weaver/issues/683>`_).
+- Aggregate aligned outputs into each STAC Item, broadcasting scalar outputs and retaining arrays of unmatched
+  cardinality as Collection assets. Reject ambiguous geo-like array cardinalities with HTTP 422 Problem Details
+  and represent the process description and submitted inputs using the ``processing:expression`` ``parameters``
+  (`processing extension PR #46 <https://github.com/stac-extensions/processing/pull/46>`_).
+  The complete results document and the existing `Provenance` record are referenced as Collection assets.
+- Add `STAC Processing Extension <https://github.com/stac-extensions/processing>`_,
+  `STAC Application Extension <https://github.com/stac-extensions/application>`_ and
+  `STAC File Extension <https://github.com/stac-extensions/file>`_ metadata to associate
+  collection items with the `Job`, `Process`, `CWL` package, `Provenance` and result files
+  (relates to `#103 <https://github.com/crim-ca/weaver/issues/103>`_
+  and `#910 <https://github.com/crim-ca/weaver/issues/910>`_).
+  Identify processing software using the `CWL` application and Docker image when available.
+  Include `STAC VCS Extension <https://github.com/stac-extensions/vcs>`_ release metadata on platform links.
+- Generate the collection on request with ``response=collection`` (query parameter or body alias) during process
+  execution or through ``/jobs`` and ``GET /jobs/{jobID}/results``. Redirect to the generated collection, reuse it if
+  it already exists, and regenerate it when ``Cache-Control: no-cache`` is provided
+  (relates to `#1063 <https://github.com/crim-ca/weaver/issues/1063>`_).
+- Advertise the collection in `Job` status with a ``collection`` link to
+  ``/jobs/{jobID}/results?response=collection`` and in `Job` results with an ``alternate`` link.
+  Both links identify the new *Collection Output* result by leveraging the dynamic profile and generation procedure.
+- Record the collection in `Provenance` as an alternate representation of the `Job` results.
+  The result files are listed as members (``prov:hadMember`` and ``ore:aggregates``) of both entities.
+  The collection links the `Provenance` records using the ``has_provenance`` relation with the PROV namespace
+  ``profile`` (see `STAC Processing Extension PR #50 <https://github.com/stac-extensions/processing/pull/50>`_).
+- Remove the local static collection when the `Job` is dismissed (``DELETE``) if managed by `Weaver` as static files.
+- Add ``weaver.job_collection`` setting to enable or disable the generation of the `Job` results `STAC` collection.
+- Add ``weaver.job_collection_stac_api_public_url`` and ``weaver.job_collection_stac_api_staging_url`` settings to
+  publish `Job` results collections to a `STAC API` instead of static files, with dynamic conformance classes.
+- Add ``response=landingPage`` (only with a configured `STAC API`) redirecting to the `STAC API` root.
+- Advertise the remaining `OGC EOAP Best Practice <https://docs.ogc.org/bp/20-089r1.html>`_ conformance classes
+  related to `STAC` collection outputs (``app/stac-input``, ``app/stac-out``, ``app/stac-out-metadata``,
+  ``app-pck/cwl``, ``app-pck-stage-out`` and ``plt-stage-in/out``), resolving
+  `#294 <https://github.com/crim-ca/weaver/issues/294>`_.
+- Support ``response[profile]`` (and ``profile`` alias) on process execution and `Job` results to select the
+  `STAC` collection using ``http://www.opengis.net/def/format/ogcapi-processes/0/stac`` or the short alias ``stac``.
+  Validate unsupported profiles at execution submission
+  (relates to `#984 <https://github.com/crim-ca/weaver/issues/984>`_).
+- Add dynamic ``dataAccessAPIs`` reporting of process outputs in the process description.
 - Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
   error responses with a JSON body matching the problem details structure.
+- Replace the ``/req/collection-input/referenced-collection`` conformance class by
+  ``/req/collection-input/referencing`` to match the `OGC API - Processes Part 1 Core v2.0` requirements.
+- Add the supported ``/req/collection-input/filtering``, ``/req/collection-input/local-filtering``
+  and ``/req/collection-input/pass-thru`` conformance classes.
+- Add the supported ``/req/oas/completeness``, ``/req/oas/definition``, ``/req/oas/exceptions-codes``,
+  ``/req/oas/oas-impl`` and ``/req/oas30/oas-definition`` conformance classes of
+  `OGC API - Processes Part 1 Core v2.0`.
+- Return HTTP 404 instead of 400 for failed job results to respect the
+  ``/req/core/job-results-exception/results-not-available`` requirement of `OGC API - Processes Part 1 Core v2.0`.
+- Advertise the *OGC API - Common - Part 1* problem details recommendation for API error responses.
+- Align the `OGC API - Processes - Part 2: Deploy, Replace, Undeploy (DRU)
+  <https://docs.ogc.org/DRAFTS/20-044.html>`_
+  ``conformsTo`` requirements, recommendations, permissions and conformance class URIs with the reorganized definitions
+  and add the inherited `OGC API - Common - Part 5: Create, Replace, Update, Delete (CRUD)
+  <https://docs.ogc.org/DRAFTS/20-002r2.html>`_ definitions grouped by feature,
+  leaving unsupported ones commented as pending
+  (relates to `opengeospatial/ogcapi-processes#640 <https://github.com/opengeospatial/ogcapi-processes/pull/640>`_).
+- Add ``OPTIONS`` operation on ``/processes/{processId}`` with ``Allow`` and ``Accept-Patch`` headers
+  (resolves `#1165 <https://github.com/crim-ca/weaver/issues/1165>`_).
+- Add support of ``Prefer: return=representation`` on `Process` deploy (``POST``), replace (``PUT``) and update (``PATCH``)
+  operations to return the full `Process` description with ``Preference-Applied`` header.
+- Add support of ``Prefer: return=minimal`` and ``return=representation`` on the ``GET /processes`` listing
+  as equivalents of the ``detail`` query parameter (explicit ``detail`` takes precedence).
+- Centralize process metadata update request media types in ``PatchProcessContentType`` for parsing,
+  endpoint validation, OpenAPI documentation and ``Accept-Patch`` discovery.
+- Add support for the ``w`` query parameter of ``POST /processes`` to select a single process (e.g.: `Workflow` or
+  `CommandLineTool`) to deploy from a `CWL` ``$graph`` containing multiple definitions. The selected definition and
+  the sub-steps it references within the ``$graph`` are deployed, while steps referencing an already deployed
+  process using a `URI` remain as references. A `Workflow` with nested inline definitions providing an ``id`` is
+  handled as the equivalent ``$graph``. An empty ``w`` value, a ``w`` value that cannot be located in the
+  ``$graph``, or ``w`` provided with a `CWL` that has no ``$graph`` (or nested definitions) to select from,
+  are reported with ``400 Bad Request`` (with exception type ``workflow-not-found`` for the latter two).
+  The ``w`` parameter cannot be combined with a ``multipart`` deployment request
+  (resolves `#739 <https://github.com/crim-ca/weaver/issues/739>`_).
+- Add the ``/req/cwl/deploy-w-param`` and ``/req/cwl/deploy-exception-workflow-not-found`` conformance classes of
+  `OGC API - Processes - Part 2` to the ``/conformance`` response
+  (resolves `#739 <https://github.com/crim-ca/weaver/issues/739>`_).
 - Support ``HEAD`` requests for job status, results and outputs endpoints.
 - Add HTTP ``Link`` headers to job status, results and outputs endpoints.
 - Add job links as HTML ``<link>`` elements for HTML job status view.
@@ -24,6 +105,8 @@ Changes:
 
 Fixes:
 ------
+- Fix missing commas in the conformance classes list that merged consecutive ``process-execute`` entries
+  into a single invalid string.
 - Disable MongoDB service container logs in CI to avoid verbose cleanup output.
 - Fix logging format placeholders in the ``collection_processor`` builtin process to employ the ``%s`` style
   expected by ``pylint`` (``logging-format-style=old``), removing the need for ``E1205`` suppressions.

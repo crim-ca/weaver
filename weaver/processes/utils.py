@@ -51,8 +51,9 @@ from weaver.exceptions import (
     ServiceNotFound,
     log_unhandled_exceptions
 )
+from weaver.execute import ExecuteReturnPreference, parse_prefer_header_return
 from weaver.formats import ContentType, clean_media_type_format, repr_json
-from weaver.processes.constants import PACKAGE_EXTENSIONS
+from weaver.processes.constants import PACKAGE_EXTENSIONS, ProcessSchema
 from weaver.processes.convert import get_field, normalize_ordered_io, set_field
 from weaver.processes.types import ProcessType
 from weaver.store.base import StoreJobs, StoreProcesses, StoreServices
@@ -97,6 +98,7 @@ if TYPE_CHECKING:
         AnyVersion,
         CWL,
         FileSystemPathType,
+        HeadersType,
         JSON,
         Literal,
         NotRequired,
@@ -362,6 +364,87 @@ def resolve_cwl_graph(package):
         resolved_items.append(cwl_item)
 
     return resolved_items, package
+
+
+def select_cwl_graph_workflow(package, workflow_id):
+    # type: (CWL, str) -> CWL
+    """
+    Select a specific process from a :term:`CWL` ``$graph`` along with the sub-steps it references.
+
+    A ``Workflow`` with nested inline definitions that provide an ``id`` is handled as the equivalent ``$graph``.
+    Steps referencing processes that are not part of the ``$graph`` (e.g.: previously deployed processes)
+    are left as is, without attempting to resolve them.
+
+    :param package: :term:`CWL` document with a ``$graph``, or a ``Workflow`` with nested definitions.
+    :param workflow_id: Identifier of the process within the ``$graph``, with or without ``#`` prefix.
+    :returns: :term:`CWL` document with a ``$graph`` reduced to the selected process and its referenced sub-steps.
+    :raises HTTPBadRequest: If the identifier is empty, or cannot be located in the :term:`CWL` ``$graph``.
+
+    .. seealso::
+        `/req/cwl/deploy-w-param <https://docs.ogc.org/DRAFTS/20-044.html#_92cc422b-a4c1-1e6d-9b8c-f059cab29d77>`_
+    """
+    from weaver.processes.wps_package import flatten_cwl_inline_runs, iter_cwl_step_runs  # circular import
+
+    workflow_ref = resolve_process_reference(workflow_id)
+    if not workflow_ref:
+        raise HTTPBadRequest(json={
+            "type": sd.OGC_API_PROC_PART1_EXC_INVALID_PARAMETER_URI,
+            "title": "Missing workflow identifier.",
+            "detail": "Query parameter 'w' must provide the identifier of the CWL workflow to deploy.",
+            "status": HTTPBadRequest.code,
+            "cause": {"in": "query", "name": "w"},
+        })
+
+    if "$graph" not in package and package.get("class") == "Workflow":
+        package = flatten_cwl_inline_runs(package)
+
+    graph = package.get("$graph")
+    if not isinstance(graph, list):
+        raise HTTPBadRequest(json={
+            "type": sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI,
+            "title": "Workflow not found.",
+            "detail": (
+                "Query parameter 'w' requires a CWL with a '$graph' of multiple definitions, "
+                "or a Workflow with nested definitions that provide an 'id', to select from."
+            ),
+            "status": HTTPBadRequest.code,
+            "cause": {"in": "query", "name": "w", "class": package.get("class")},
+            "value": workflow_id,
+        })
+
+    items = {}
+    for item in graph:
+        item_ref = resolve_process_reference(get_any_id(item)) if isinstance(item, dict) else None
+        if item_ref:
+            items.setdefault(item_ref, item)
+    if workflow_ref not in items:
+        raise HTTPBadRequest(json={
+            "type": sd.OGC_API_PROC_PART2_EXC_WORKFLOW_NOT_FOUND_URI,
+            "title": "Workflow not found.",
+            "detail": f"Query parameter 'w' does not match any identifier of the CWL '$graph' [{workflow_id}].",
+            "status": HTTPBadRequest.code,
+            "cause": {"in": "query", "name": "w"},
+            "value": workflow_id,
+        })
+
+    selected = set()
+    pending = [workflow_ref]
+    while pending:
+        item_ref = pending.pop()
+        if item_ref in selected:
+            continue
+        selected.add(item_ref)
+        for run in iter_cwl_step_runs(items[item_ref]):
+            run_ref = resolve_process_reference(run)
+            if run_ref in items:
+                pending.append(run_ref)
+
+    cwl_base = {key: val for key, val in package.items() if key != "$graph"}
+    cwl_base["$graph"] = [
+        item for item in graph
+        if isinstance(item, dict) and resolve_process_reference(get_any_id(item)) in selected
+    ]
+    return cwl_base
 
 
 def resolve_deployment_order(cwl_packages):
@@ -1339,8 +1422,12 @@ def parse_process_deploy_content(
     return content
 
 
-def deploy_process_from_payload(payload, container, overwrite=False):  # pylint: disable=R1260,too-complex
-    # type: (Union[JSON, str], Union[AnySettingsContainer, AnyRequestType], Union[bool, Process]) -> HTTPException
+def deploy_process_from_payload(  # pylint: disable=R1260,too-complex
+    payload,            # type: Union[JSON, str]
+    container,          # type: AnySettingsContainer
+    overwrite=False,    # type: Union[bool, Process]
+    workflow_id=None,   # type: Optional[str]
+):                      # type: (...) -> HTTPException
     """
     Deploy the process after resolution of all references and validation of the parameters from payload definition.
 
@@ -1357,11 +1444,29 @@ def deploy_process_from_payload(payload, container, overwrite=False):  # pylint:
         In case of an update deployment (from previous), indicates which process to be replaced with updated version.
         The new version should not conflict with another existing process version. If payload doesn't provide a new
         version, the following `MAJOR` version from the specified overwrite process is used to define the new revision.
+    :param workflow_id:
+        Identifier of the workflow to select from a :term:`CWL` ``$graph`` (``w`` query parameter).
+        The selected workflow and the sub-steps it references within the ``$graph`` are deployed.
     :returns: HTTPOk if the process registration was successful.
     :raises HTTPException: for any invalid process deployment step.
     """
     headers = getattr(container, "headers", {})  # container is any request (as when called from API Deploy request)
     c_type_full = get_header("Content-Type", headers) or ContentType.APP_OGC_PKG_JSON
+
+    media_type = clean_media_type_format(c_type_full, strip_parameters=True).lower()
+    if workflow_id is not None and media_type in ContentType.ANY_MULTIPART:
+        raise HTTPBadRequest(json={
+            "type": sd.OGC_API_PROC_PART1_EXC_INVALID_PARAMETER_URI,
+            "title": "Unsupported workflow selection.",
+            "detail": (
+                "Query parameter 'w' cannot be combined with a multipart deployment request. "
+                "The desired parts to deploy should instead be provided directly "
+                "rather than relying on a selection via 'w'."
+            ),
+            "status": HTTPBadRequest.code,
+            "cause": {"in": "query", "name": "w"},
+            "value": workflow_id,
+        })
 
     # use deepcopy of to remove any circular dependencies before writing to mongodb or any updates to the payload
     # For multipart requests, we need to pass the request object to access the raw body
@@ -1427,6 +1532,11 @@ def deploy_process_from_payload(payload, container, overwrite=False):  # pylint:
     # Remove schema fields regardless of deployment type
     payload.pop("$schema", None)
     payload.pop("$id", None)
+
+    # reduce the CWL to the selected workflow and its sub-steps (error if not applicable)
+    if workflow_id is not None:
+        payload = select_cwl_graph_workflow(payload, workflow_id)
+        payload_copy = deepcopy(payload)
 
     # validate identifier naming for unsupported characters
     process_desc = payload.get("processDescription", {})  # empty possible if CWL directly passed
@@ -1590,7 +1700,29 @@ def deploy_process_from_payload(payload, container, overwrite=False):  # pylint:
         http_cls = HTTPOk
     else:
         http_cls = HTTPCreated
+    data, headers = apply_return_representation(process, container, data, headers)
     return http_cls(json=data, headers=headers)
+
+
+def apply_return_representation(process, container, data, headers):
+    # type: (Process, AnySettingsContainer, JSON, HeadersType) -> Tuple[JSON, HeadersType]
+    """
+    Replaces the response body by the full :term:`Process` description with ``Prefer: return=representation``.
+
+    Applies to the creation, replacement and update operations of a :term:`Process`, as defined by
+    *OGC API - Common - Part 5* (``/req/return-resource-representation-in-response``).
+    Otherwise, the minimal response body (summary) is preserved.
+    When the preference is applied, the ``Preference-Applied`` header is added to the response.
+    """
+    request = container if hasattr(container, "body") else None
+    request_headers = getattr(request, "headers", None)
+    if not request_headers or parse_prefer_header_return(request_headers) != ExecuteReturnPreference.REPRESENTATION:
+        return data, headers
+    headers = dict(headers)
+    headers["Preference-Applied"] = f"return={ExecuteReturnPreference.REPRESENTATION}"
+    headers["Vary"] = "Accept, Prefer"
+    body = process.offering(ProcessSchema.OGC, request=request)
+    return body, headers
 
 
 def _save_deploy_process(process, override, container):
@@ -1625,7 +1757,7 @@ def _save_deploy_process(process, override, container):
 
 def _deploy_process_multi_cwl(
     cwl_packages,       # type: List[CWL]
-    container,          # type: Union[AnySettingsContainer, AnyRequestType]
+    container,          # type: AnySettingsContainer
     overwrite,          # type: Union[bool, Process]
     descriptions=None,  # type: Optional[Dict[Optional[str], JSON]]
 ):                      # type: (...) -> HTTPException
@@ -2034,7 +2166,11 @@ def update_process_metadata(request):
     Desired new version can be eiter specified explicitly in request payload, or will be guessed accordingly to
     detected changes to be applied.
     """
-    data = parse_process_deploy_content(request, content_schema=sd.PatchProcessBodySchema)
+    data = parse_process_deploy_content(
+        request,
+        content_schema=sd.PatchProcessBodySchema,
+        content_type_schema=sd.PatchProcessContentType,
+    )
     old_process = get_process(request=request)
     new_process = copy.deepcopy(old_process)
     update_level = _apply_process_metadata(new_process, data)
@@ -2052,7 +2188,8 @@ def update_process_metadata(request):
         "processSummary": process_summary,
         "links": new_process.links(request),
     }
-    return HTTPOk(json=data)
+    data, headers = apply_return_representation(new_process, request, data, {})
+    return HTTPOk(json=data, headers=headers)
 
 
 def parse_wps_process_config(config_entry):
