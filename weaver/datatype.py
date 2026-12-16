@@ -1705,17 +1705,22 @@ class Job(Base, LoggerHandler):
                      "title": "Job results of successful process execution (direct output values mapping)."},
                     {"href": f"{job_url}/statistics", "rel": "statistics",  # unofficial
                      "title": "Job statistics collected following process execution."},
-                    {"href": f"{job_url}/prov", "rel": "provenance",  # unofficial
+                    {"href": f"{job_url}/prov", "rel": "has_provenance",  # unofficial
+                     "profile": sd.W3C_PROV_SCHEMA_URI,
                      "title": "Job provenance collected following process execution."},
                     # official (see https://www.w3.org/TR/prov-aq/#resource-accessed-by-http)
                     {"href": f"{job_url}/prov",
+                     "profile": sd.W3C_PROV_SCHEMA_URI,
                      "rel": sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI,
                      "title": "Job provenance collected following process execution.",
                      "anchor": job_url},
                 ])
                 job_links.extend([
                     {"href": get_path_kvp(f"{job_url}/prov", f=alt_prov_format),
-                     "rel": "https://www.w3.org/ns/prov", "type": ProvenanceFormat.as_media_type(alt_prov_format),
+                     # On the /prov endpoint these links should be present with "alternate"
+                     "rel": "alternate" if self_link == "provenance" else sd.W3C_PROV_SCHEMA_URI,
+                     "type": ProvenanceFormat.as_media_type(alt_prov_format),
+                     "profile": ProvenanceFormat.as_profile(alt_prov_format),
                      "title": "Job provenance collected following process execution."}
                     for alt_prov_format in ProvenanceFormat.formats()
                 ])
