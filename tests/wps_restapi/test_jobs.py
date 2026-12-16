@@ -2579,11 +2579,68 @@ class WpsRestApiJobsTest(JobUtils):
         assert resp.json["title"] == "Job Output Not Array"
         assert "not an array" in resp.json["detail"]
         assert resp.json["cause"]["type"] == "dict"
+
+    @pytest.mark.job
+    @pytest.mark.oap_part1
+    def test_job_result_index_single_and_multi_values(self):
+        """
+        Verify retrieval of single-valued and multi-valued outputs, such that the ogc-values profile is only
+        involved when relevant to distinguish it from a plain "array value" case.
+
+        .. seealso::
+            - https://docs.ogc.org/DRAFTS/18-062r3.html#req_core_job-results-async-one-multi-valued
+              (multi-valued output retrieval via ``/jobs/{jobID}/results/{outputID}``)
+        """
+        new_job = self.make_job(
+            task_id=self.fully_qualified_test_name(),
+            process=self.process_public.identifier,
+            service=None,
+            status=Status.SUCCESSFUL,
+            progress=100,
+            access=Visibility.PUBLIC,
+            results=[
+                # multi-valued output (maxOccurs > 1): multiple retrievable values
+                {
+                    "identifier": "multi_output",
+                    "value": [4.5, "some-string", {"nested": ["a", "b"]}],
+                    "mimeType": ContentType.APP_JSON,
+                },
+                # single-valued outputs: scalar value vs. single "array value"
+                {"identifier": "single_float", "value": 3.14, "mimeType": ContentType.APP_JSON},
+                {"identifier": "single_array", "value": ["only-one-element"], "mimeType": ContentType.APP_JSON},
+            ],
+        )
+
+        # multi-value output: all values retrievable at the output endpoint itself
+        path = sd.job_result_value_service.path.format(job_id=new_job.id,
+                                                       output_id="multi_output")
+        resp = self.app.get(path, headers=self.json_headers)
+        assert resp.status_code == 200
+        assert ContentType.APP_JSON in resp.content_type
         links = resp.headers.getall("Link")
-        assert not any(
+        assert any(
             sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI in link and 'rel="profile"' in link
             for link in links
-        ), f"ogc-values profile Link header should be absent for single value in: {links}"
+        ), f"ogc-values profile Link header should be present for multi-value output: {links}"
+
+        # single-valued outputs: no ogc-values profile, regardless of scalar vs. array-looking value
+        for output_id in ["single_float", "single_array"]:
+            path = sd.job_result_value_service.path.format(job_id=new_job.id,
+                                                           output_id=output_id)
+            resp = self.app.get(path, headers=self.json_headers)
+            assert resp.status_code == 200
+            links = resp.headers.getall("Link")
+            assert not any(
+                sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI in link and 'rel="profile"' in link
+                for link in links
+            ), f"ogc-values profile Link header should be absent for single-value output {output_id}: {links}"
+
+        # individual values of the multi-valued output are retrieved via indexed access
+        path = sd.job_results_index_service.path.format(job_id=new_job.id,
+                                                         output_id="multi_output", index=1)
+        resp = self.app.get(path, headers=self.json_headers)
+        assert resp.status_code == 200
+        assert resp.text.strip('"') == "some-string"
 
     @parameterized.expand([Status.ACCEPTED, Status.RUNNING, Status.FAILED, Status.SUCCESSFUL])
     @pytest.mark.oap_part4

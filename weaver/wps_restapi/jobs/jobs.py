@@ -56,6 +56,7 @@ from weaver.wps_restapi.jobs.utils import (
     get_job_status_schema,
     get_job_status_wps_xml_response,
     get_results,
+    is_multi_valued_output,
     raise_job_bad_status_locked,
     raise_job_bad_status_success,
     raise_job_dismissed,
@@ -898,7 +899,9 @@ def get_job_output(request):
         })
 
     resp = resolve_result_single(job, result, output_id, accept, headers=headers, settings=settings)
-    resp.headers.add("Link", make_link_header(sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI, rel="profile"))
+    if is_multi_valued_output(job, result, output_id, settings=settings):
+        # https://docs.ogc.org/DRAFTS/18-062r3.html#req_core_job-results-async-one-multi-valued-json
+        resp.headers.add("Link", make_link_header(sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI, rel="profile"))
     return resp
 
 
