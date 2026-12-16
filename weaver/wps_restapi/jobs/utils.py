@@ -1017,8 +1017,9 @@ def is_multi_valued_output(
     job,            # type: Job
     result,         # type: ExecutionResultObject
     output_id,      # type: str
-    *,              # force named keyword arguments after
-    settings=None   # type: Optional[AnySettingsContainer]
+    *,
+    request,        # type: PyramidRequest
+    settings,       # type: SettingsType
 ):                  # type: (...) -> bool
     """
     Determine whether the given output corresponds to a multi-valued result.
@@ -1034,13 +1035,14 @@ def is_multi_valued_output(
     :param job: Job definition from which the process reference is resolved.
     :param result: Result entry corresponding to the requested output.
     :param output_id: Identifier of the output within the job results.
-    :param settings: Application settings for database access (guessed when omitted).
+    :param request: Request that can be used to locate process information (optional).
+    :param settings: Application settings for database access (optional).
     :return: True if the output is defined or observed as multi-valued.
     """
     process = None  # type: Optional[Process]
     if job.process:
         try:
-            process = get_process(process_id=job.process, settings=settings)
+            process = get_process(job.process, request=request, settings=settings)
         except (InvalidIdentifierValue, colander.Invalid, ProcessNotAccessible, ProcessNotFound):
             process = None  # definition cannot be resolved (removed, inaccessible or remote reference)
 
