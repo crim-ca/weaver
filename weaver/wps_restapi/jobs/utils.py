@@ -1018,8 +1018,8 @@ def is_multi_valued_output(
     result,         # type: ExecutionResultObject
     output_id,      # type: str
     *,
-    request,        # type: PyramidRequest
-    settings,       # type: SettingsType
+    request=None,   # type: Optional[PyramidRequest]
+    settings=None,  # type: Optional[SettingsType]
 ):                  # type: (...) -> bool
     """
     Determine whether the given output corresponds to a multi-valued result.

@@ -518,7 +518,7 @@ def get_job_status(request):
         return response
 
     job_box = Box(**job_body, job=job, box_intact_types=[Job])
-    # We need to explicitly render HTML for HEAD requests for some reason
+    # We need to explicitly render HTML for HEAD requests in order to return Content-Length
     if request.method == "HEAD":
         response = render_to_response("weaver.wps_restapi:templates/responses/job_status.mako",
                                       job_box, request)
