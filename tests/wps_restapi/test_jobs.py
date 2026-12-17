@@ -2640,7 +2640,7 @@ class WpsRestApiJobsTest(JobUtils):
 
         # individual values of the multi-valued output are retrieved via indexed access
         path = sd.job_results_index_service.path.format(job_id=new_job.id,
-                                                         output_id="multi_output", index=1)
+                                                        output_id="multi_output", index=1)
         resp = self.app.get(path, headers=self.json_headers)
         assert resp.status_code == 200
         assert resp.text.strip('"') == "some-string"
