@@ -16,7 +16,7 @@
           rel="stylesheet" type="text/css" media="all" />
     <link href="${request.static_url('weaver.wps_restapi:templates/static/favicon.ico', _app_url=weaver.wps_restapi_url)}"
           rel="icon" type="image/x-icon" />
-    % if job:
+    % if links:
     % for link in links:
     <link rel="${link.rel}" href="${link.href}"
     % if link.get('hreflang'):
