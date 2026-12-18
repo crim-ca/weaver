@@ -14,7 +14,6 @@ from pyramid.httpexceptions import (
     HTTPUnprocessableEntity,
     HTTPUnsupportedMediaType
 )
-from pyramid.renderers import render_to_response
 from pyramid.settings import asbool
 
 from weaver import xml_util
@@ -356,13 +355,6 @@ def trigger_job_execution(request):
     return submit_job_dispatch_task(job, container=request, force_submit=True)
 
 
-STATUS_HEAD_ACCEPT = [
-    ContentType.TEXT_HTML,
-    *ContentType.ANY_XML,
-    *sd.GetJobAcceptHeaderJSON().validator.choices,
-]
-
-
 @sd.provider_job_service.get(
     tags=[sd.TAG_JOBS, sd.TAG_STATUS, sd.TAG_PROVIDERS],
     schema=sd.GetProviderJobEndpoint(),
@@ -441,24 +433,6 @@ STATUS_HEAD_ACCEPT = [
     renderer=OutputFormat.JSON,
     response_schemas=sd.get_single_job_status_responses,
 )
-@sd.provider_job_service.head(
-    tags=[sd.TAG_JOBS, sd.TAG_STATUS, sd.TAG_PROVIDERS],
-    schema=sd.GetProviderJobEndpoint(),
-    accept=STATUS_HEAD_ACCEPT,
-    response_schemas=sd.head_provider_single_job_status_responses,
-)
-@sd.process_job_service.head(
-    tags=[sd.TAG_JOBS, sd.TAG_STATUS, sd.TAG_PROCESSES],
-    schema=sd.GetProcessJobEndpoint(),
-    accept=STATUS_HEAD_ACCEPT,
-    response_schemas=sd.head_single_job_status_responses,
-)
-@sd.job_service.head(
-    tags=[sd.TAG_JOBS, sd.TAG_STATUS],
-    schema=sd.GetJobEndpoint(),
-    accept=STATUS_HEAD_ACCEPT,
-    response_schemas=sd.head_single_job_status_responses,
-)
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
 def get_job_status(request):
     # type: (PyramidRequest) -> AnyViewResponse
@@ -517,13 +491,6 @@ def get_job_status(request):
         return response
 
     job_box = Box(**job_body, job=job, box_intact_types=[Job])
-    # We need to explicitly render HTML for HEAD requests in order to return Content-Length
-    if request.method == "HEAD":
-        response = render_to_response("weaver.wps_restapi:templates/responses/job_status.mako",
-                                      job_box, request)
-        _add_link_headers(response, job_body["links"])
-        return response
-
     # We have no response object here so we must use request.response
     _add_link_headers(request.response, job_body["links"])
     return job_box
@@ -777,24 +744,6 @@ def redirect_job_inputs(request):
     renderer=OutputFormat.JSON,
     response_schemas=sd.get_job_outputs_responses,
 )
-@sd.provider_outputs_service.head(
-    tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
-    schema=sd.ProviderOutputsEndpoint(),
-    accept=ContentType.APP_JSON,
-    response_schemas=sd.head_provider_outputs_responses,
-)
-@sd.process_outputs_service.head(
-    tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
-    schema=sd.ProcessOutputsEndpoint(),
-    accept=ContentType.APP_JSON,
-    response_schemas=sd.head_job_outputs_responses,
-)
-@sd.job_outputs_service.head(
-    tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
-    schema=sd.JobOutputsEndpoint(),
-    accept=ContentType.APP_JSON,
-    response_schemas=sd.head_job_outputs_responses,
-)
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
 def get_job_outputs(request):
     # type: (PyramidRequest) -> AnyResponseType
@@ -924,24 +873,6 @@ def get_job_output(request):
     accept=ContentType.APP_JSON,
     renderer=OutputFormat.JSON,
     response_schemas=sd.get_job_results_responses,
-)
-@sd.provider_results_service.head(
-    tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROVIDERS],
-    schema=sd.ProviderResultsEndpoint(),
-    accept=ContentType.APP_JSON,
-    response_schemas=sd.head_provider_results_responses,
-)
-@sd.process_results_service.head(
-    tags=[sd.TAG_JOBS, sd.TAG_RESULTS, sd.TAG_PROCESSES],
-    schema=sd.ProcessResultsEndpoint(),
-    accept=ContentType.APP_JSON,
-    response_schemas=sd.head_job_results_responses,
-)
-@sd.job_results_service.head(
-    tags=[sd.TAG_JOBS, sd.TAG_RESULTS],
-    schema=sd.JobResultsEndpoint(),
-    accept=ContentType.APP_JSON,
-    response_schemas=sd.head_job_results_responses,
 )
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
 def get_job_results(request):

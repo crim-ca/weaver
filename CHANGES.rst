@@ -96,7 +96,6 @@ Changes:
 - Add the ``/req/cwl/deploy-w-param`` and ``/req/cwl/deploy-exception-workflow-not-found`` conformance classes of
   `OGC API - Processes - Part 2` to the ``/conformance`` response
   (resolves `#739 <https://github.com/crim-ca/weaver/issues/739>`_).
-- Support ``HEAD`` requests for job status, results and outputs endpoints.
 - Add HTTP ``Link`` headers to job status, results and outputs endpoints.
 - Add job links as HTML ``<link>`` elements for HTML job status view.
 - Add explicit ``profile`` and ``anchor`` parameters to ``make_link_header`` and ensure a constant ordering.
