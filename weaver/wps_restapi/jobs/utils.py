@@ -3,6 +3,7 @@ import math
 import os
 import shutil
 from copy import deepcopy
+from functools import wraps
 from typing import TYPE_CHECKING, cast, overload
 from urllib.parse import unquote_plus
 
@@ -22,7 +23,7 @@ from pyramid.httpexceptions import (
     HTTPSeeOther,
     HTTPUnprocessableEntity
 )
-from pyramid.response import FileResponse
+from pyramid.response import FileResponse, Response
 from pyramid_celery import celery_app
 from requests_toolbelt.multipart.encoder import MultipartEncoder
 from webob.headers import ResponseHeaders
@@ -100,7 +101,7 @@ from weaver.wps_restapi.providers.utils import forbid_local_only
 from weaver.wps_restapi.utils import get_wps_restapi_base_url
 
 if TYPE_CHECKING:
-    from typing import Any, Dict, List, Literal, NoReturn, Optional, Sequence, Tuple, Type, Union
+    from typing import Any, Dict, Iterable, List, Literal, NoReturn, Optional, Sequence, Tuple, Type, Union
 
     from weaver.datatype import Job
     from weaver.execute import AnyExecuteResponse, AnyExecuteReturnPreference, AnyExecuteTransmissionMode
@@ -530,9 +531,36 @@ def get_job_status_wps_xml_response(job, request):
         )
     resp = FileResponse(wps_status_file, request=request)
     resp.headers.update(headers)
-    for link in job.links():
-        resp.headers.add("Link", make_link_header(link))
+    add_request_links(request, job.links())
     return resp
+
+
+def add_request_links(request, links):
+    # type: (AnyRequestType, Iterable[Union[str, JSON]]) -> None
+    """
+    Registers links on the request to be applied as ``Link`` headers by :func:`apply_link_headers`.
+    """
+    if not hasattr(request, "link_headers"):
+        request.link_headers = []
+    request.link_headers.extend(links)
+
+
+def apply_link_headers(view):
+    """
+    Decorator that converts the links registered with :func:`add_request_links` into ``Link`` headers.
+
+    Must be applied below the service decorator. Headers are added to the returned response,
+    or to ``request.response`` when the view returns a body to be rendered (e.g.: HTML templating).
+    """
+    @wraps(view)
+    def wrapper(request):
+        result = view(request)
+        links = getattr(request, "link_headers", [])
+        response = result if isinstance(result, Response) else request.response
+        for link in links:
+            response.headers.add("Link", make_link_header(link))
+        return result
+    return wrapper
 
 
 def make_result_link(
