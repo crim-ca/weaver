@@ -82,6 +82,8 @@ from weaver.utils import (
     apply_number_with_unit,
     extend_instance,
     fully_qualified_name,
+    get_any_id,
+    get_any_value,
     get_job_log_msg,
     get_log_date_fmt,
     get_log_fmt,
@@ -948,6 +950,60 @@ class Job(Base, LoggerHandler):
             raise TypeError(f"Type 'str' is required for '{self.__name__}.process'")
         self["process"] = process
 
+    def is_multi_valued_output(
+        self,
+        output_id,      # type: str
+        result,         # type: ExecutionResultObject
+        *,
+        request=None,   # type: Optional[AnyRequestType]
+        settings=None,  # type: Optional[AnySettingsContainer]
+    ):                  # type: (...) -> bool
+        """
+        Determine whether the given output corresponds to a multi-valued result.
+
+        According to :term:`OGC API - Processes`, outputs that can represent multiple values are declared by their
+        process definition with ``maxOccurs`` greater than 1 (or `"unbounded"`). When such definition cannot be
+        resolved (removed or inaccessible process, remote reference or legacy job), the stored result structure
+        (array or not) is used as a best-effort fallback.
+
+        .. seealso::
+            - https://docs.ogc.org/DRAFTS/18-062r3.html#req_core_job-results-async-one-multi-valued-json
+
+        :param output_id: Identifier of the output within the job results.
+        :param result: Result entry corresponding to the requested output.
+        :param request: Request that can be used to locate process information (optional).
+        :param settings: Application settings for database access (optional).
+        :return: True if the output is defined or observed as multi-valued.
+        """
+        from weaver.exceptions import InvalidIdentifierValue, ProcessNotAccessible, ProcessNotFound
+        from weaver.processes.utils import get_process
+
+        process = None  # type: Optional[Process]
+        if self.process:
+            try:
+                process = get_process(self.process, request=request, settings=settings)
+            except (InvalidIdentifierValue, colander.Invalid, ProcessNotAccessible, ProcessNotFound):
+                process = None  # definition cannot be resolved (removed, inaccessible or remote reference)
+
+        max_occurs = None  # type: Union[int, str, None]
+        if process is not None:
+            for output_def in process.get("outputs") or []:
+                if get_any_id(output_def, default="") == output_id:
+                    max_occurs = get_field(output_def, "max_occurs", search_variations=True, default=None)
+                    break
+
+        if max_occurs == "unbounded":
+            return True
+        if max_occurs is not None:
+            try:
+                return int(max_occurs) > 1  # quoted numbers are possible (e.g.: "1")
+            except (TypeError, ValueError):
+                return True  # any other unexpected string is considered multi
+
+        # cardinality not declared for this output (or process definition unavailable):
+        # fall back to the stored structure, which preserves array outputs (even with a single item)
+        return isinstance(get_any_value(result), list)
+
     @property
     def processing_entity_type(self):
         # type: () -> AnyJobProcessingEntityType
@@ -1758,10 +1814,9 @@ class Job(Base, LoggerHandler):
                 "type": ContentType.TEXT_HTML,
             })
         if self_link in ["status", None]:
-            job_links.extend([
+            job_links.append(
                 {"href": job_list, "rel": "collection", "title": "List of submitted jobs."},  # IANA
-                {"href": sd.OGC_API_PROC_PROFILE_JOB_DESC_URI, "rel": "profile", "title": "Job response profile."},
-            ])
+            )
 
         if self.status in JOB_STATUS_CATEGORIES[StatusCategory.FINISHED]:
             job_status = map_status(self.status)
@@ -1773,12 +1828,22 @@ class Job(Base, LoggerHandler):
                      "title": "Job results of successful process execution (direct output values mapping)."},
                     {"href": f"{job_url}/statistics", "rel": "statistics",  # unofficial
                      "title": "Job statistics collected following process execution."},
-                    {"href": f"{job_url}/prov", "rel": "provenance",  # unofficial
+                    {"href": f"{job_url}/prov", "rel": "has_provenance",  # unofficial
+                     "profile": sd.W3C_PROV_SCHEMA_URI,
                      "title": "Job provenance collected following process execution."},
+                    # official (see https://www.w3.org/TR/prov-aq/#resource-accessed-by-http)
+                    {"href": f"{job_url}/prov",
+                     "profile": sd.W3C_PROV_SCHEMA_URI,
+                     "rel": sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI,
+                     "title": "Job provenance collected following process execution.",
+                     "anchor": job_url},
                 ])
                 job_links.extend([
                     {"href": get_path_kvp(f"{job_url}/prov", f=alt_prov_format),
-                     "rel": "https://www.w3.org/ns/prov", "type": ProvenanceFormat.as_media_type(alt_prov_format),
+                     # On the /prov endpoint these links should be present with "alternate"
+                     "rel": "alternate" if self_link == "provenance" else sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI,
+                     "type": ProvenanceFormat.as_media_type(alt_prov_format),
+                     "profile": ProvenanceFormat.as_profile(alt_prov_format),
                      "title": "Job provenance collected following process execution."}
                     for alt_prov_format in ProvenanceFormat.formats()
                 ])

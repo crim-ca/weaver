@@ -22,7 +22,7 @@ from copy import deepcopy
 from datetime import datetime
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Iterable, Protocol, cast, overload
-from urllib.parse import ParseResult, parse_qsl, unquote, urlparse, urlunsplit
+from urllib.parse import ParseResult, parse_qsl, quote, unquote, urlparse, urlunsplit
 
 import boto3
 import colander
@@ -1883,6 +1883,12 @@ def make_link_json(href, rel, title=None, media_type=None, **kwargs):
     return link
 
 
+LINK_ATTR_ORDER = ("rel", "anchor", "type", "charset", "profile", "title", "hreflang")
+
+
+EXT_VALUE_ATTR_CHARS = "!#$&+-.^_`|~"  # RFC 8187 'attr-char' (besides ALPHA and DIGIT)
+
+
 def make_link_header(
     href,           # type: Union[str, Link]
     hreflang=None,  # type: Optional[str]
@@ -1890,6 +1896,7 @@ def make_link_header(
     type=None,      # type: Optional[str]  # noqa
     title=None,     # type: Optional[str]
     charset=None,   # type: Optional[str]
+    anchor=None,    # type: Optional[str]
     profile=None,   # type: Optional[str]
     **kwargs,       # type: Optional[str]
 ):                  # type: (...) -> str
@@ -1898,38 +1905,59 @@ def make_link_header(
 
     Parameter names are specifically selected to allow direct unpacking from the dictionary representation.
     Otherwise, a dictionary can be passed as the first parameter, allowing other parameters to act as override values.
+    Extra parameters may be passed as extra keyword arguments.
     Alternatively, all parameters can be supplied individually.
+
+    Parameters ending with ``*`` (e.g.: ``title*``) are encoded as :rfc:`8187` extended values using ``UTF-8``.
+    Plain text values must be provided, as they are encoded automatically.
+    If both ``title`` and ``title*`` are provided, both are reported, as permitted by :rfc:`8288#section-3.4`,
+    and recipients are expected to prefer ``title*``.
 
     .. note::
         Parameter :paramref:`rel` is optional to allow unpacking with a single parameter,
         but its value is required to form a valid ``Link`` header.
     """
-    params = {}
+    # Ensure that params are constructed in LINK_ATTR_ORDER
+    params = {}  # type: Dict[str, Any]
     if isinstance(href, dict):
-        rel = rel or href.get("rel")
-        type = type or href.get("type")  # noqa
-        title = title or href.get("title")
-        charset = charset or href.get("charset")  # noqa
-        profile = profile or href.get("profile")
-        hreflang = hreflang or href.get("hreflang")
-        href = href["href"]
-    if not rel:
-        raise ValueError(f"Missing required 'rel' parameter to form a valid 'Link' header for [{href}].")
-    link = f"<{href}>; rel=\"{rel}\""
+        target = href.get("href")
+        for key in LINK_ATTR_ORDER:
+            params[key] = href.get(key)
+        for key, val in href.items():
+            if key != "href" and key not in LINK_ATTR_ORDER:
+                params[key] = val
+    else:
+        target = href
+        params = {key: None for key in LINK_ATTR_ORDER}
+    if not target:
+        raise ValueError("Missing required link target to form a valid 'Link' header.")
+    if rel:
+        params["rel"] = rel
+    if not params["rel"]:
+        raise ValueError(f"Missing required 'rel' parameter to form a valid 'Link' header for [{target}].")
+    if anchor:
+        params["anchor"] = anchor
     if type:
-        link += f"; type=\"{type}\""
+        params["type"] = type
     if charset:
-        link += f"; charset=\"{charset}\""
+        params["charset"] = charset
     if profile:
-        link += f"; profile=\"{profile}\""
+        params["profile"] = profile
     if title:
-        link += f"; title=\"{title}\""
+        params["title"] = title
     if hreflang:
-        link += f"; hreflang={hreflang}"
-    if params:
-        for key, val in params.items():
-            link += f"; {key}={val}"
-    return link
+        params["hreflang"] = hreflang
+    params.update(kwargs)
+    link_parts = [f"<{target}>"]
+    for key, val in params.items():
+        if not val:
+            continue
+        if key.endswith("*"):
+            # extended parameters must be unquoted RFC 8187 values (charset'language'percent-encoded)
+            link_parts.append(f"{key}=UTF-8''{quote(str(val), safe=EXT_VALUE_ATTR_CHARS)}")
+        else:
+            link_parts.append(f"{key}=\"{val}\"")
+    return "; ".join(link_parts)
 
 
 def parse_link_header(link_header):

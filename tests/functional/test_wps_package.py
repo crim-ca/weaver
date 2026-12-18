@@ -5472,6 +5472,70 @@ class WpsPackageAppTestResultResponses(WpsConfigBase, ResourcesUtil):
         }
 
     @pytest.mark.oap_part1
+    def test_execute_result_ogc_values_profile_array_cardinality(self):
+        """
+        Validate that the ``ogc-values`` profile ``Link`` is reported for array outputs, even with a single item.
+
+        Array outputs defined by a CWL ``array`` type do not provide ``maxOccurs`` in the stored process definition,
+        so the stored result structure must preserve the cardinality.
+        """
+        proc = self.fully_qualified_test_name()
+        cwl = {
+            "cwlVersion": "v1.0",
+            "class": "CommandLineTool",
+            "baseCommand": "echo",
+            "inputs": {
+                "values": {"type": "string[]"},
+                "value": {"type": "string"},
+            },
+            "outputs": {
+                "array_out": {"type": "string[]", "outputBinding": {"outputEval": "$(inputs.values)"}},
+                "single_out": {"type": "string", "outputBinding": {"outputEval": "$(inputs.value)"}},
+            },
+        }
+        body = {
+            "processDescription": {"process": {"id": proc}},
+            "deploymentProfileName": sd.OGC_API_PROC_PROFILE_WPS_APP_URI,
+            "executionUnit": [{"unit": cwl}],
+        }
+        self.deploy_process(body)
+
+        for values in (["only"], ["a", "b"]):
+            exec_body = {
+                "response": ExecuteResponse.DOCUMENT,
+                "inputs": {"values": values, "value": "x"},
+                "outputs": {
+                    "array_out": {"transmissionMode": ExecuteTransmissionMode.VALUE},
+                    "single_out": {"transmissionMode": ExecuteTransmissionMode.VALUE},
+                },
+            }
+            with contextlib.ExitStack() as stack:
+                for mock_exec in mocked_execute_celery():
+                    stack.enter_context(mock_exec)
+                path = f"/processes/{proc}/execution"
+                resp = mocked_sub_requests(
+                    self.app, "post_json", path, timeout=5,
+                    data=exec_body, headers={"Prefer": "respond-async", **self.json_headers}, only_local=True,
+                )
+                assert resp.status_code == 201, f"Failed with: [{resp.status_code}]\nReason:\n{resp.text}"
+                status = self.monitor_job(resp.json["location"], return_status=True)
+                assert status["status"] == Status.SUCCESSFUL
+
+            job_id = status["jobID"]
+            for output_id, is_multi in [("array_out", True), ("single_out", False)]:
+                resp = self.app.get(f"/jobs/{job_id}/results/{output_id}", headers=self.json_headers,
+                                    expect_errors=not is_multi)
+                if resp.status_code != 200:  # scalar output not acceptable as JSON, link irrelevant
+                    assert not is_multi
+                    continue
+                links = resp.headers.getall("Link")
+                has_profile = any(
+                    sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI in link and 'rel="profile"' in link
+                    for link in links
+                )
+                assert has_profile == is_multi, f"Unexpected ogc-values profile for {output_id} {values}: {links}"
+
+    @pytest.mark.oap_part1
     def test_execute_multi_output_response_raw_value(self):
         proc = "EchoResultsTester"
         p_id = self.fully_qualified_test_name(proc)

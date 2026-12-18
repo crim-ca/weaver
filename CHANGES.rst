@@ -12,6 +12,7 @@ Changes
 
 Changes:
 --------
+- Add ``is_multi_valued_output`` method to ``weaver.datatype.Job`` for use in determining profile links.
 - Add ``Tiff.get_bbox`` for GeoTIFF bounding boxes in WGS 84 and ``Tiff.get_byte_order`` for TIFF byte-order metadata.
 - Add static `STAC` Collections and Items for successful `Job` results under ``{jobID}-collection/``.
   The directory contains a STAC ``collection.json``, ``items/index.json`` (*GeoJSON FeatureCollection*)
@@ -95,6 +96,12 @@ Changes:
 - Add the ``/req/cwl/deploy-w-param`` and ``/req/cwl/deploy-exception-workflow-not-found`` conformance classes of
   `OGC API - Processes - Part 2` to the ``/conformance`` response
   (resolves `#739 <https://github.com/crim-ca/weaver/issues/739>`_).
+- Add HTTP ``Link`` headers to job status, results and outputs endpoints.
+- Add job links as HTML ``<link>`` elements for HTML job status view.
+- Add explicit ``profile`` and ``anchor`` parameters to ``make_link_header`` and ensure a constant ordering.
+- Add ``has_provenance`` link headers to job status, results and outputs endpoints (relates to `#639
+  <https://github.com/opengeospatial/ogcapi-processes/issues/639>`_, resolves `#1082
+  <https://github.com/crim-ca/weaver/issues/1082>`_)
 
 Fixes:
 ------
@@ -103,6 +110,10 @@ Fixes:
 - Disable MongoDB service container logs in CI to avoid verbose cleanup output.
 - Fix logging format placeholders in the ``collection_processor`` builtin process to employ the ``%s`` style
   expected by ``pylint`` (``logging-format-style=old``), removing the need for ``E1205`` suppressions.
+- Only add the ``https://www.opengis.net/def/profile/OGC/0/ogc-values`` profile link in job results for outputs
+  defined with ``maxOccurs > 1`` in the process description (falling back to whether the stored result is an array
+  when it cannot be determined from the process definition).
+- Use ``rel="alternate"`` for alternative PROV format links on job provenance endpoint.
 
 .. _changes_6.19.0:
 

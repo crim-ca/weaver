@@ -3256,3 +3256,19 @@ def test_ows2json_output_data(value, dtype, ctype, expect):
 )
 def test_convert_value_units_literal_uom(value, uom, to, expected):
     assert convert_value_units(value, uom, to) == expected
+
+
+@pytest.mark.parametrize(
+    ["max_occurs", "expect_array"],
+    [
+        (1, False),
+        ("1", False),
+        (2, True),
+        ("2", True),
+        ("unbounded", True),
+    ]
+)
+def test_any2cwl_io_max_occurs_quoted_numbers(max_occurs, expect_array):
+    wps_io = {"id": "x", "type": "string", "minOccurs": 1, "maxOccurs": max_occurs}
+    cwl_io = any2cwl_io(wps_io, IO_INPUT)[0]
+    assert (cwl_io["type"] == ["string", {"type": "array", "items": "string"}]) is expect_array

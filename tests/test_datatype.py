@@ -9,12 +9,15 @@ import pytest
 
 from tests import resources
 from weaver.datatype import Authentication, AuthenticationTypes, DockerAuthentication, Job, Process, Service
+from weaver.exceptions import ProcessNotFound
 from weaver.execute import ExecuteControlOption, ExecuteMode, ExecuteResponse, ExecuteReturnPreference
 from weaver.formats import ContentType
 from weaver.processes.types import ProcessType
+from weaver.provenance import ProvenanceFormat
 from weaver.status import Status
-from weaver.utils import Version, localize_datetime, now
+from weaver.utils import Version, get_path_kvp, localize_datetime, now
 from weaver.visibility import Visibility
+from weaver.wps_restapi import swagger_definitions as sd
 
 TEST_UUID = uuid.uuid4()
 
@@ -477,3 +480,98 @@ def test_job_execution_wait_ignored_async():
 def test_job_display():
     job = Job(task_id=TEST_UUID, id=TEST_UUID)
     assert str(job) == f"Job <{TEST_UUID}>"
+
+
+@pytest.mark.parametrize(
+    ["self_link", "alt_prov_rel"],
+    [
+        # on the job status endpoints, format-specific provenance links use the PROV-AQ 'has_provenance' relation
+        (None, sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI),
+        ("status", sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI),
+        # on the "/prov" endpoint itself, they should be advertised as alternate representations of that endpoint
+        ("provenance", "alternate"),
+    ]
+)
+def test_job_provenance_links(self_link, alt_prov_rel):
+    """Verify the presence and format of provenance links on job status."""
+    job = Job(task_id="test", id=TEST_UUID, process="test-process",
+              status=Status.SUCCESSFUL, results=[])
+    settings = {"weaver.wps_restapi_url": "http://localhost"}
+    links = job.links(container=settings, self_link=self_link)
+    job_url = job.job_url(container=settings)
+
+    prov_profile = sd.W3C_PROV_SCHEMA_URI
+    has_prov_links = [link for link in links if link.get("rel") == "has_provenance"]
+    assert len(has_prov_links) == 1, "Expected a single 'has_provenance' provenance link."
+    has_prov_link = has_prov_links[0]
+    assert has_prov_link["href"] == f"{job_url}/prov"
+    assert has_prov_link["profile"] == prov_profile
+
+    w3c_prov_links = [
+        link for link in links
+        if link["rel"] == sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI and link["href"] == f"{job_url}/prov"
+    ]
+    assert len(w3c_prov_links) == 1, "Expected a single W3C provenance link."
+    w3c_prov_link = w3c_prov_links[0]
+    assert w3c_prov_link["href"] == f"{job_url}/prov"
+    assert w3c_prov_link["profile"] == prov_profile
+    assert w3c_prov_link["anchor"] == job_url
+
+    # deprecated plain "provenance" relation should no longer be used anywhere
+    assert not any(link["rel"] == "provenance" for link in links)
+
+    # one alternate representation link per supported provenance format
+    alt_prov_hrefs = {get_path_kvp(f"{job_url}/prov", f=fmt) for fmt in ProvenanceFormat.formats()}
+    alt_prov_links = [link for link in links if link["href"] in alt_prov_hrefs]
+    assert {link["href"] for link in alt_prov_links} == alt_prov_hrefs
+    assert all(link["rel"] == alt_prov_rel for link in alt_prov_links)
+    assert all(link["profile"] == ProvenanceFormat.as_profile(fmt) for link, fmt in zip(
+        sorted(alt_prov_links, key=lambda lnk: lnk["href"]),
+        sorted(ProvenanceFormat.formats(), key=lambda f: get_path_kvp(f"{job_url}/prov", f=f)),
+    ))
+
+
+def test_job_no_provenance_links_for_unfinished_job():
+    """A job that has not completed should not have any provenance links in its status."""
+    job = Job(task_id="test", id=TEST_UUID, process="test-process", status=Status.STARTED)
+    settings = {"weaver.wps_restapi_url": "http://localhost"}
+    links = job.links(container=settings)
+    assert not any(
+        link["rel"] in ("has_provenance", sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI)
+        or link.get("profile") == sd.W3C_PROV_SCHEMA_URI
+        for link in links
+    )
+
+
+@pytest.mark.parametrize(
+    ["max_occurs", "result_value", "expect"],
+    [
+        ("unbounded", "single", True),
+        (2, "single", True),
+        ("2", "single", True),
+        (1, ["a", "b"], False),
+        ("1", ["a", "b"], False),
+        ("abc", "single", True),
+        (None, ["a", "b"], True),
+        (None, ["a"], True),
+        (None, "single", False),
+    ]
+)
+def test_job_is_multi_valued_output(max_occurs, result_value, expect):
+    output_def = {"id": "out"}
+    if max_occurs is not None:
+        output_def["maxOccurs"] = max_occurs
+    process = {"outputs": [output_def]}
+    job = Job(task_id=TEST_UUID, process="test-process")
+    with mock.patch("weaver.processes.utils.get_process", return_value=process):
+        assert job.is_multi_valued_output("out", {"id": "out", "value": result_value}) is expect
+
+
+@pytest.mark.parametrize(
+    ["result_value", "expect"],
+    [(["a", "b"], True), (["a"], True), ("single", False), ({"k": "v"}, False), (3.14, False)]
+)
+def test_job_is_multi_valued_output_unresolved_process(result_value, expect):
+    job = Job(task_id=TEST_UUID, process="test-process")
+    with mock.patch("weaver.processes.utils.get_process", side_effect=ProcessNotFound):
+        assert job.is_multi_valued_output("out", {"id": "out", "value": result_value}) is expect

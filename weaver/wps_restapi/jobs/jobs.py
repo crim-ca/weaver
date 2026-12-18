@@ -42,9 +42,11 @@ from weaver.processes.wps_package import mask_process_inputs
 from weaver.status import StatusCompliant, map_status
 from weaver.store.base import StoreJobs
 from weaver.transform.utils import extend_alternate_formats
-from weaver.utils import get_header, get_path_kvp, get_settings, make_link_header
+from weaver.utils import get_header, get_path_kvp, get_settings
 from weaver.wps_restapi import swagger_definitions as sd
 from weaver.wps_restapi.jobs.utils import (
+    add_request_links,
+    apply_link_headers,
     deploy_multipart_job_workflow,
     dismiss_job_task,
     get_job,
@@ -69,7 +71,7 @@ if TYPE_CHECKING:
 
     from pyramid.config import Configurator
 
-    from weaver.typedefs import AnyResponseType, AnyViewResponse, JSON, PyramidRequest
+    from weaver.typedefs import AnyResponseType, AnyViewResponse, JSON, PyramidRequest, PyramidResponse
 
 LOGGER = get_task_logger(__name__)
 
@@ -126,6 +128,7 @@ LOGGER = get_task_logger(__name__)
     response_schemas=sd.get_all_jobs_responses,
 )
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
+@apply_link_headers
 def get_queried_jobs(request):
     # type: (PyramidRequest) -> AnyViewResponse
     """
@@ -211,10 +214,7 @@ def get_queried_jobs(request):
             "value": repr_json(paging, force_string=False)
         })
     body = sd.GetQueriedJobsSchema().deserialize(body)
-    request.response.headers.extend([
-        ("Link", make_link_header(link))
-        for link in body["links"]
-    ])
+    add_request_links(request, body["links"])
     return Box(body, service=service, process=process)  # pass queries for contextual HTML elements
 
 
@@ -434,6 +434,7 @@ def trigger_job_execution(request):
     response_schemas=sd.get_single_job_status_responses,
 )
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
+@apply_link_headers
 def get_job_status(request):
     # type: (PyramidRequest) -> AnyViewResponse
     """
@@ -477,8 +478,16 @@ def get_job_status(request):
     # adjust response contents according to rendering
     # provide 'job' object directly for HTML templating to allow extra operations dynamically
     if ContentType.APP_JSON in content_type:
+        # Profile link should only be present for OGC jobs and JSON output
+        if schema == JobStatusProfileSchema.OGC:
+            job_body["links"].append({"href": sd.OGC_API_PROC_PROFILE_JOB_DESC_URI,
+                                      "rel": "profile", "title": "Job response profile."})
+        add_request_links(request, job_body["links"])
         return HTTPOk(json=job_body, headers=headers, content_type=content_type)
-    return Box(**job_body, job=job, box_intact_types=[Job])
+
+    job_box = Box(**job_body, job=job, box_intact_types=[Job])
+    add_request_links(request, job_body["links"])
+    return job_box
 
 
 @sd.provider_job_service.patch(
@@ -502,6 +511,7 @@ def get_job_status(request):
     renderer=OutputFormat.JSON,
     response_schemas=sd.patch_job_responses,
 )
+@apply_link_headers
 def update_pending_job(request):
     # type: (PyramidRequest) -> AnyResponseType
     """
@@ -512,8 +522,8 @@ def update_pending_job(request):
     raise_job_bad_status_locked(job, request)
     update_job_parameters(job, request)
     links = job.links(request, self_link="status")
-    headers = [("Link", make_link_header(link)) for link in links]
-    return HTTPNoContent(headers=headers)
+    add_request_links(request, links)
+    return HTTPNoContent()
 
 
 @sd.provider_job_service.delete(
@@ -730,6 +740,7 @@ def redirect_job_inputs(request):
     response_schemas=sd.get_job_outputs_responses,
 )
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
+@apply_link_headers
 def get_job_outputs(request):
     # type: (PyramidRequest) -> AnyResponseType
     """
@@ -741,8 +752,9 @@ def get_job_outputs(request):
     schema = get_job_io_schema_query(request.params.get("schema"), default=JobInputsOutputsSchema.OGC)
     results, _ = get_results(job, request, schema=schema, link_references=False)
     outputs = {"outputs": results}  # type: JSON
-    outputs.update({"links": job.links(request, self_link="outputs")})
+    outputs["links"] = job.links(request, self_link="outputs")
     outputs = sd.JobOutputsBody().deserialize(outputs)
+    add_request_links(request, outputs["links"])
     return HTTPOk(json=outputs)
 
 
@@ -777,6 +789,7 @@ def get_job_outputs(request):
     response_schemas=sd.get_job_result_responses
 )
 @log_unhandled_exceptions(logger=LOGGER, message=sd.InternalServerErrorResponseSchema.description)
+@apply_link_headers
 def get_job_output(request):
     # type: (PyramidRequest) -> AnyResponseType
     """
@@ -829,7 +842,9 @@ def get_job_output(request):
         })
 
     resp = resolve_result_single(job, result, output_id, accept, headers=headers, settings=settings)
-    resp.headers.add("Link", make_link_header(sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI, rel="profile"))
+    if len(results) > 1 or job.is_multi_valued_output(output_id, result, request=request, settings=settings):
+        # https://docs.ogc.org/DRAFTS/18-062r3.html#req_core_job-results-async-one-multi-valued-json
+        add_request_links(request, [{"href": sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI, "rel": "profile"}])
     return resp
 
 
@@ -861,8 +876,7 @@ def get_job_results(request):
     Retrieve the results of a job.
     """
     job = get_job(request)
-    resp = get_job_results_response(job, container=request)
-    return resp
+    return get_job_results_response(job, container=request)
 
 
 @sd.provider_results_index_service.get(
