@@ -545,7 +545,7 @@ def test_job_no_provenance_links_for_unfinished_job():
         ("1", ["a", "b"], False),
         ("abc", "single", True),
         (None, ["a", "b"], True),
-        (None, ["a"], False),
+        (None, ["a"], True),
         (None, "single", False),
     ]
 )
@@ -561,7 +561,7 @@ def test_job_is_multi_valued_output(max_occurs, result_value, expect):
 
 @pytest.mark.parametrize(
     ["result_value", "expect"],
-    [(["a", "b"], True), (["a"], False), ("single", False)]
+    [(["a", "b"], True), (["a"], True), ("single", False), ({"k": "v"}, False), (3.14, False)]
 )
 def test_job_is_multi_valued_output_unresolved_process(result_value, expect):
     job = Job(task_id=TEST_UUID, process="test-process")

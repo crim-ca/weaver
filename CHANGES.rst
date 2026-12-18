@@ -111,8 +111,8 @@ Fixes:
 - Fix logging format placeholders in the ``collection_processor`` builtin process to employ the ``%s`` style
   expected by ``pylint`` (``logging-format-style=old``), removing the need for ``E1205`` suppressions.
 - Only add the ``https://www.opengis.net/def/profile/OGC/0/ogc-values`` profile link in job results for outputs
-  defined with ``maxOccurs > 1`` in the process description (falling back to the observed cardinality of the result
-  value when it cannot be determined from the process definition).
+  defined with ``maxOccurs > 1`` in the process description (falling back to whether the stored result is an array
+  when it cannot be determined from the process definition).
 - Use ``rel="alternate"`` for alternative PROV format links on job provenance endpoint.
 
 .. _changes_6.19.0:

@@ -2608,19 +2608,19 @@ class WpsRestApiJobsTest(JobUtils):
                     "value": [4.5, "some-string", {"nested": ["a", "b"]}],
                     "mimeType": ContentType.APP_JSON,
                 },
-                # single-valued outputs: scalar value vs. single "array value"
+                # multi-valued output (maxOccurs > 1) that happens to contain a single item
+                {"identifier": "multi_single_item", "value": ["only-one-element"], "mimeType": ContentType.APP_JSON},
+                # single-valued outputs: scalar, string and object
                 {"identifier": "single_float", "value": 3.14, "mimeType": ContentType.APP_JSON},
-                {"identifier": "single_array", "value": ["only-one-element"], "mimeType": ContentType.APP_JSON},
-                # single-valued output, multiple times
-                {"identifier": "multi_output_values", "value": 1},
-                {"identifier": "multi_output_values", "value": 2},
+                {"identifier": "single_str", "value": "text", "mimeType": ContentType.APP_JSON},
+                {"identifier": "single_object", "value": {"key": "value"}, "mimeType": ContentType.APP_JSON},
             ],
         )
 
         # multi-value output: all values retrievable at the output endpoint itself
-        for output_id in ["multi_output", "multi_output_values"]:
+        for output_id in ["multi_output", "multi_single_item"]:
             path = sd.job_result_value_service.path.format(job_id=new_job.id,
-                                                           output_id="multi_output")
+                                                           output_id=output_id)
             resp = self.app.get(path, headers=self.json_headers)
             assert resp.status_code == 200
             assert ContentType.APP_JSON in resp.content_type
@@ -2630,8 +2630,8 @@ class WpsRestApiJobsTest(JobUtils):
                 for link in links
             ), f"ogc-values profile Link header should be present for multi-value output: {links}"
 
-        # single-valued outputs: no ogc-values profile, regardless of scalar vs. array-looking value
-        for output_id in ["single_float", "single_array"]:
+        # single-valued outputs: no ogc-values profile
+        for output_id in ["single_float", "single_str", "single_object"]:
             path = sd.job_result_value_service.path.format(job_id=new_job.id,
                                                            output_id=output_id)
             resp = self.app.get(path, headers=self.json_headers)

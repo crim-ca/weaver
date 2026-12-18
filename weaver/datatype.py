@@ -963,8 +963,8 @@ class Job(Base, LoggerHandler):
 
         According to :term:`OGC API - Processes`, outputs that can represent multiple values are declared by their
         process definition with ``maxOccurs`` greater than 1 (or `"unbounded"`). When such definition cannot be
-        resolved (removed or inaccessible process, remote reference or legacy job), the actual number of values
-        stored in the result is used as a best-effort fallback.
+        resolved (removed or inaccessible process, remote reference or legacy job), the stored result structure
+        (array or not) is used as a best-effort fallback.
 
         .. seealso::
             - https://docs.ogc.org/DRAFTS/18-062r3.html#req_core_job-results-async-one-multi-valued-json
@@ -1001,9 +1001,8 @@ class Job(Base, LoggerHandler):
                 return True  # any other unexpected string is considered multi
 
         # cardinality not declared for this output (or process definition unavailable):
-        # fall back to the actual number of values stored in the result
-        value = get_any_value(result)
-        return isinstance(value, list) and len(value) > 1
+        # fall back to the stored structure, which preserves array outputs (even with a single item)
+        return isinstance(get_any_value(result), list)
 
     @property
     def processing_entity_type(self):
