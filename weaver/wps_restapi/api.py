@@ -81,10 +81,6 @@ def get_conformance(category, settings):
 
     ows_wps_enabled = asbool(settings.get("weaver.wps", True))
     ows_wps_conformance = [
-        # "http://www.opengis.net/spec/wfs-1/3.0/req/core",
-        # "http://www.opengis.net/spec/wfs-1/3.0/req/oas30",
-        # "http://www.opengis.net/spec/wfs-1/3.0/req/html",
-        # "http://www.opengis.net/spec/wfs-1/3.0/req/geojson",
         f"{sd.OGC_WPS1_BASE_URI}/",
         f"{sd.OGC_WPS2_BASE_URI}/",
         f"{sd.OGC_WPS2_BASE_URI}/req/service/binding/rest-json/core",
@@ -92,8 +88,6 @@ def get_conformance(category, settings):
         f"{sd.OGC_WPS2_BASE_URI}/req/service/binding/rest-json/html",
     ] if ows_wps_enabled else []
 
-    # FIXME: https://github.com/crim-ca/weaver/issues/412
-    # sd.OGC_API_PROC_PART3_BASE_URI = "http://www.opengis.net/spec/ogcapi-processes-3/1.0"
     ogcapi_proc_enabled = asbool(settings.get("weaver.wps_restapi", True))
     ogcapi_proc_html = asbool(settings.get("weaver.wps_restapi_html", True))
     ogcapi_proc_prov = asbool(settings.get("weaver.cwl_prov", True))
