@@ -12,6 +12,7 @@ Changes
 
 Changes:
 --------
+- Add ``is_multi_valued_output`` method to ``weaver.datatype.Job`` for use in determining profile links.
 - Add ``Tiff.get_bbox`` for GeoTIFF bounding boxes in WGS 84 and ``Tiff.get_byte_order`` for TIFF byte-order metadata.
 - Add static `STAC` Collections and Items for successful `Job` results under ``{jobID}-collection/``.
   The directory contains a STAC ``collection.json``, ``items/index.json`` (*GeoJSON FeatureCollection*)

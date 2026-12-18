@@ -82,6 +82,8 @@ from weaver.utils import (
     apply_number_with_unit,
     extend_instance,
     fully_qualified_name,
+    get_any_id,
+    get_any_value,
     get_job_log_msg,
     get_log_date_fmt,
     get_log_fmt,
@@ -947,6 +949,58 @@ class Job(Base, LoggerHandler):
         if not isinstance(process, str) or process is None:
             raise TypeError(f"Type 'str' is required for '{self.__name__}.process'")
         self["process"] = process
+
+    def is_multi_valued_output(
+        self,
+        output_id,      # type: str
+        result,         # type: ExecutionResultObject
+        *,
+        request=None,   # type: Optional[AnyRequestType]
+        settings=None,  # type: Optional[AnySettingsContainer]
+    ):                  # type: (...) -> bool
+        """
+        Determine whether the given output corresponds to a multi-valued result.
+
+        According to :term:`OGC API - Processes`, outputs that can represent multiple values are declared by their
+        process definition with ``maxOccurs`` greater than 1 (or `"unbounded"`). When such definition cannot be
+        resolved (removed or inaccessible process, remote reference or legacy job), the actual number of values
+        stored in the result is used as a best-effort fallback.
+
+        .. seealso::
+            - https://docs.ogc.org/DRAFTS/18-062r3.html#req_core_job-results-async-one-multi-valued-json
+
+        :param output_id: Identifier of the output within the job results.
+        :param result: Result entry corresponding to the requested output.
+        :param request: Request that can be used to locate process information (optional).
+        :param settings: Application settings for database access (optional).
+        :return: True if the output is defined or observed as multi-valued.
+        """
+        from weaver.exceptions import InvalidIdentifierValue, ProcessNotAccessible, ProcessNotFound
+        from weaver.processes.utils import get_process
+
+        process = None  # type: Optional[Process]
+        if self.process:
+            try:
+                process = get_process(self.process, request=request, settings=settings)
+            except (InvalidIdentifierValue, colander.Invalid, ProcessNotAccessible, ProcessNotFound):
+                process = None  # definition cannot be resolved (removed, inaccessible or remote reference)
+
+        max_occurs = None  # type: Union[int, str, None]
+        if process is not None:
+            for output_def in process.get("outputs") or []:
+                if get_any_id(output_def, default="") == output_id:
+                    max_occurs = get_field(output_def, "max_occurs", search_variations=True, default=None)
+                    break
+
+        if isinstance(max_occurs, str):  # e.g.: "unbounded" (any unexpected string is likewise considered multi)
+            return True
+        if isinstance(max_occurs, int):
+            return max_occurs > 1
+
+        # cardinality not declared for this output (or process definition unavailable):
+        # fall back to the actual number of values stored in the result
+        value = get_any_value(result)
+        return isinstance(value, list) and len(value) > 1
 
     @property
     def processing_entity_type(self):

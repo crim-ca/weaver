@@ -63,7 +63,7 @@ from weaver.formats import (
 from weaver.owsexceptions import OWSNoApplicableCode, OWSNotFound
 from weaver.processes.constants import JobInputsOutputsSchema, JobStatusProfileSchema
 from weaver.processes.convert import any2wps_literal_datatype, convert_output_params_schema, get_field
-from weaver.processes.utils import deploy_process_from_payload, get_process, parse_multipart_job_execution
+from weaver.processes.utils import deploy_process_from_payload, parse_multipart_job_execution
 from weaver.provenance import ProvenanceFormat
 from weaver.status import JOB_STATUS_CATEGORIES, Status, StatusCategory, map_status
 from weaver.store.base import StoreJobs, StoreProcesses, StoreServices
@@ -1174,57 +1174,6 @@ def get_job_results_response(
     res_id = out_vals[0][0]
     req_fmt = (request_headers or {}).get("accept")
     return resolve_result_single(job, out_info, res_id, req_fmt, headers=headers, settings=settings)
-
-
-def is_multi_valued_output(
-    job,            # type: Job
-    result,         # type: ExecutionResultObject
-    output_id,      # type: str
-    *,
-    request=None,   # type: Optional[PyramidRequest]
-    settings=None,  # type: Optional[SettingsType]
-):                  # type: (...) -> bool
-    """
-    Determine whether the given output corresponds to a multi-valued result.
-
-    According to `OGC API - Processes`, outputs that can represent multiple values are declared by their
-    process definition with ``maxOccurs`` greater than 1 (or `"unbounded"`). When such definition cannot be
-    resolved (removed or inaccessible process, remote reference or legacy job), the actual number of values
-    stored in the result is used as a best-effort fallback.
-
-    .. seealso::
-        - https://docs.ogc.org/DRAFTS/18-062r3.html#req_core_job-results-async-one-multi-valued-json
-
-    :param job: Job definition from which the process reference is resolved.
-    :param result: Result entry corresponding to the requested output.
-    :param output_id: Identifier of the output within the job results.
-    :param request: Request that can be used to locate process information (optional).
-    :param settings: Application settings for database access (optional).
-    :return: True if the output is defined or observed as multi-valued.
-    """
-    process = None  # type: Optional[Process]
-    if job.process:
-        try:
-            process = get_process(job.process, request=request, settings=settings)
-        except (InvalidIdentifierValue, colander.Invalid, ProcessNotAccessible, ProcessNotFound):
-            process = None  # definition cannot be resolved (removed, inaccessible or remote reference)
-
-    max_occurs = None  # type: Union[int, str, None]
-    if process is not None:
-        for output_def in process.get("outputs") or []:
-            if get_any_id(output_def, default="") == output_id:
-                max_occurs = get_field(output_def, "max_occurs", search_variations=True, default=None)
-                break
-
-    if isinstance(max_occurs, str):  # e.g.: "unbounded" (any unexpected string is likewise considered multi)
-        return True
-    if isinstance(max_occurs, int):
-        return max_occurs > 1
-
-    # cardinality not declared for this output (or process definition unavailable):
-    # fall back to the actual number of values stored in the result
-    value = get_any_value(result)
-    return isinstance(value, list) and len(value) > 1
 
 
 def get_job_result_by_index(
