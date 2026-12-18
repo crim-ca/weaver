@@ -319,11 +319,22 @@ def init_weaver_service(registry):
     }))
 
 
-def get_links(resp_links):
+def get_navigation_links(resp_links, media_type=None):
+    # type: (Iterable[JSON], Optional[str]) -> Dict[str, Optional[str]]
+    """
+    Extracts navigation link targets by relation from a response.
+
+    Includes ``up``, ``current``, ``next``, ``prev``, ``first``, ``last``, ``search``, ``alternate`` and ``collection``.
+    For duplicate relations, the last matching link is retained.
+
+    :param resp_links: Links from a response.
+    :param media_type: Restrict results to links with this :term:`Media-Type` when provided.
+    :return: Relation-to-URL mapping, including ``None`` for absent relations.
+    """
     nav_links = ["up", "current", "next", "prev", "first", "last", "search", "alternate", "collection"]
     link_dict = {rel: None for rel in nav_links}
     for _link in resp_links:
-        if _link["rel"] in link_dict:
+        if _link["rel"] in link_dict and (media_type is None or _link.get("type") == media_type):
             link_dict[_link["rel"]] = _link["href"]
     return link_dict
 

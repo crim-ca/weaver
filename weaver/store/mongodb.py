@@ -60,12 +60,14 @@ from weaver.utils import (
 from weaver.visibility import Visibility
 from weaver.wps.utils import get_wps_url
 from weaver.wps_restapi import swagger_definitions as sd
+from weaver.wps_restapi.colander_extras import OAS3TypeConversionDispatcher
 from weaver.wps_restapi.utils import get_wps_restapi_base_url
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Dict, List, Optional, Tuple, Type, Union
+    from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
     from typing_extensions import TypedDict
 
+    from colander import SchemaNode
     from pygeofilter.ast import AstType
     from pymongo.collection import Collection
 
@@ -86,11 +88,15 @@ if TYPE_CHECKING:
         ExecutionOutputs,
         ExecutionSubscribers,
         JSON,
-        MetadataQueryScope
+        MetadataQueryScope,
+        OpenAPISchema
     )
     from weaver.visibility import AnyVisibility
 
-    MongoFilterFields = Dict[str, Tuple[Any, str]]
+    MongoFilterFields = Dict[str, Any]
+    MongoFilterProperties = Sequence[Tuple[SchemaNode, Any]]
+    MongoFilterResolver = Callable[[Any], List[Any]]
+    MongoFilterResolvers = Dict[str, MongoFilterResolver]
 
     MongodbValue = Union[AnyValueType, datetime.datetime]
     MongodbAggregateValue = Union[
@@ -135,43 +141,14 @@ LOGGER = logging.getLogger(__name__)
 
 class MongoFilterTranslator(object):
     """
-    Translates parsed `CQL2` expressions into `MongoDB` aggregation expressions.
+    Translates parsed :term:`CQL2` expressions into `MongoDB` aggregation expressions.
     """
 
-    _FIELD_SCALAR = "scalar"
-    _FIELD_ARRAY = "array"
-    _FIELD_DATETIME = "datetime"
+    _field_scalar = "scalar"
+    _field_array = "array"
+    _field_datetime = "datetime"
 
-    _LICENSE_LINKS = {"$concatArrays": [{"$ifNull": ["$metadata", []]}, {"$ifNull": ["$additional_links", []]}]}
-    _LICENSE_HREFS = {"$map": {
-        "input": {"$filter": {
-            "input": _LICENSE_LINKS,
-            "cond": {"$or": [{"$eq": ["$$this.rel", "license"]}, {"$eq": ["$$this.role", "license"]}]},
-        }},
-        "in": {"$ifNull": ["$$this.href", "$$this.value"]},
-    }}
-    _PROCESS_MONGO_FIELDS = {
-        "id": ("$identifier", _FIELD_SCALAR),
-        "title": ({"$ifNull": ["$title", "$identifier"]}, _FIELD_SCALAR),
-        "description": ({"$cond": ["$abstract", "$abstract", {"$ifNull": ["$description", ""]}]}, _FIELD_SCALAR),
-        "keywords": ("$keywords", _FIELD_ARRAY),
-        "version": ("$version", _FIELD_SCALAR),
-        "type": ("$type", _FIELD_SCALAR),
-        "license": ({"$arrayElemAt": [_LICENSE_HREFS, 0]}, _FIELD_SCALAR),
-        "created": ("$created", _FIELD_DATETIME),
-    }
-    _JOB_MONGO_FIELDS = {
-        "id": ("$id", _FIELD_SCALAR),
-        "status": ("$status", _FIELD_SCALAR),
-        "processID": ("$process", _FIELD_SCALAR),
-        "provider": ("$service", _FIELD_SCALAR),
-        "created": ("$created", _FIELD_DATETIME),
-        "started": ("$started", _FIELD_DATETIME),
-        "finished": ("$finished", _FIELD_DATETIME),
-    }
-    _PROCESS_VALUE_RESOLVERS = {"type": ProcessType.resolve}
-
-    _COMPARISONS = {
+    _comparisons = {
         ast.Equal: "$eq",
         ast.NotEqual: "$ne",
         ast.LessThan: "$lt",
@@ -180,25 +157,17 @@ class MongoFilterTranslator(object):
         ast.GreaterEqual: "$gte",
     }
 
-    @classmethod
-    def for_processes(cls):
-        # type: (Type[MongoFilterTranslator]) -> MongoFilterTranslator
-        return cls(cls._PROCESS_MONGO_FIELDS, cls._PROCESS_VALUE_RESOLVERS)
-
-    @classmethod
-    def for_jobs(cls):
-        # type: (Type[MongoFilterTranslator]) -> MongoFilterTranslator
-        return cls(cls._JOB_MONGO_FIELDS)
-
-    def __init__(self, mongo_fields, resolvers=None):
-        # type: (MongoFilterFields, Optional[Dict[str, Callable[[Any], List[Any]]]]) -> None
+    def __init__(self, mongo_fields, queryables, resolvers=None):
+        # type: (MongoFilterFields, Dict[str, OpenAPISchema], Optional[MongoFilterResolvers]) -> None
         """
         Initializes the MongoDB filter translator.
 
-        :param mongo_fields: Mapping of API queryable names to MongoDB expressions and value kinds.
+        :param mongo_fields: Mapping of queryable names to MongoDB expressions.
+        :param queryables: Property schemas supplied by the store.
         :param resolvers: Mapping of queryable names to functions expanding equivalent values.
         """
         self.mongo_fields = mongo_fields
+        self.queryables = queryables
         self.resolvers = resolvers or {}
 
     @staticmethod
@@ -250,7 +219,7 @@ class MongoFilterTranslator(object):
             return {"$not": [self.translate(node.sub_node)]}
         if isinstance(node, ast.Include):
             return {"$literal": True}
-        if isinstance(node, tuple(self._COMPARISONS)):
+        if isinstance(node, tuple(self._comparisons)):
             return self._compare(node)
         if isinstance(node, ast.Between):
             expr, kind = self._field(node.lhs)
@@ -283,7 +252,13 @@ class MongoFilterTranslator(object):
             raise self._invalid_filter("Unsupported filter property.", getattr(node, "name", node))
         if node.name not in self.mongo_fields:
             raise self._invalid_filter("Unsupported filter property.", node.name)
-        return self.mongo_fields[node.name]
+        schema = self.queryables[node.name]
+        kind = self._field_scalar
+        if schema.get("type") == "array":
+            kind = self._field_array
+        elif schema.get("format") == "date-time":
+            kind = self._field_datetime
+        return self.mongo_fields[node.name], kind
 
     def _values(self, name, value):
         # type: (str, Any) -> List[Any]
@@ -294,7 +269,7 @@ class MongoFilterTranslator(object):
         # type: (Any, str) -> Any
         if isinstance(value, ast.Node):
             raise self._invalid_filter("Filter comparison between properties is not supported.", value)
-        if kind == self._FIELD_DATETIME:
+        if kind == self._field_datetime:
             return self._filter_datetime(value)
         return value
 
@@ -302,8 +277,8 @@ class MongoFilterTranslator(object):
         # type: (ast.Comparison) -> JSON
         name = getattr(node.lhs, "name", None)
         expr, kind = self._field(node.lhs)
-        operator = self._COMPARISONS[type(node)]
-        if kind == self._FIELD_ARRAY:
+        operator = self._comparisons[type(node)]
+        if kind == self._field_array:
             if operator not in ["$eq", "$ne"]:
                 raise self._invalid_filter("Unsupported filter operation for array property.", name)
             result = {"$in": [self._value(node.rhs, kind), {"$ifNull": [expr, []]}]}
@@ -320,7 +295,7 @@ class MongoFilterTranslator(object):
         expr, kind = self._field(node.lhs)
         values = [value for item in node.sub_nodes for value in self._values(name, item)]
         values = [self._value(value, kind) for value in values]
-        if kind == self._FIELD_ARRAY:
+        if kind == self._field_array:
             result = {"$gt": [{"$size": {"$setIntersection": [{"$ifNull": [expr, []]}, values]}}, 0]}
         else:
             result = {"$in": [expr, values]}
@@ -329,7 +304,7 @@ class MongoFilterTranslator(object):
     def _temporal(self, node):
         # type: (ast.TemporalPredicate) -> JSON
         expr, kind = self._field(node.lhs)
-        if kind != self._FIELD_DATETIME:
+        if kind != self._field_datetime:
             raise self._invalid_filter(
                 "Temporal filter operation requires a datetime property.",
                 getattr(node.lhs, "name", None),
@@ -476,6 +451,27 @@ class MongodbServiceStore(StoreServices, MongodbStore):
 
 
 class ListingMixin(object):
+    _filter_properties = ()  # type: MongoFilterProperties
+    _filter_resolvers = {}   # type: MongoFilterResolvers
+
+    @classmethod
+    def _get_queryables(cls):
+        # type: () -> Dict[str, OpenAPISchema]
+        """
+        Converts the store's queryable property definitions from their existing :term:`OpenAPI` schemas.
+        """
+        converter = OAS3TypeConversionDispatcher()
+        return {schema.name: converter(schema) for schema, _ in cls._filter_properties}
+
+    @classmethod
+    def get_filter_translator(cls):
+        # type: () -> MongoFilterTranslator
+        """
+        Configures the generic filter translator with the store's property schemas and database expressions.
+        """
+        fields = {schema.name: expression for schema, expression in cls._filter_properties}
+        return MongoFilterTranslator(fields, cls._get_queryables(), cls._filter_resolvers)
+
     @staticmethod
     def _apply_paging_pipeline(page, limit):
         # type: (Optional[int], Optional[int]) -> List[MongodbAggregateStep]
@@ -610,6 +606,32 @@ class MongodbProcessStore(StoreProcesses, MongodbStore, ListingMixin):
 
     Uses `MongoDB` to store processes and attributes.
     """
+
+    _queryable_schema = sd.ProcessSummary()
+    _queryable_search_schema = sd.ProcessSearchQuery()
+    _license_links = {"$concatArrays": [{"$ifNull": ["$metadata", []]}, {"$ifNull": ["$additional_links", []]}]}
+    _license_hrefs = {"$map": {
+        "input": {"$filter": {
+            "input": _license_links,
+            "cond": {"$or": [{"$eq": ["$$this.rel", "license"]}, {"$eq": ["$$this.role", "license"]}]},
+        }},
+        "in": {"$ifNull": ["$$this.href", "$$this.value"]},
+    }}
+    _filter_properties = (
+        (_queryable_schema["id"], "$identifier"),
+        (_queryable_schema["title"], {"$ifNull": ["$title", "$identifier"]}),
+        (_queryable_schema["description"], {"$cond": ["$abstract", "$abstract", {"$ifNull": ["$description", ""]}]}),
+        (_queryable_schema["keywords"], "$keywords"),
+        (_queryable_schema["version"], "$version"),
+        (_queryable_search_schema["type"], "$type"),
+        (_queryable_search_schema["license"], {"$arrayElemAt": [_license_hrefs, 0]}),
+        (_queryable_schema["created"], "$created"),
+    )
+    _filter_resolvers = {"type": ProcessType.resolve}
+
+    def get_queryables(self):
+        # type: () -> Dict[str, OpenAPISchema]
+        return self._get_queryables()
 
     def __init__(self, *args, **kwargs):
         # type: (*Any, **Any) -> None
@@ -870,7 +892,7 @@ class MongodbProcessStore(StoreProcesses, MongodbStore, ListingMixin):
         :param type:
             Comma-separated :class:`ProcessType` (case-insensitive) or equivalent resource type URIs.
             Any of the specified types must match.
-        :param filter_ast: Parsed `CQL2` filter expression matched against the supported queryable properties.
+        :param filter_ast: Parsed :term:`CQL2` filter expression matched against the supported queryable properties.
         :returns:
             List of sorted, and possibly page-filtered, processes matching queries.
             If ``total`` was requested, return a tuple of this list and the number of processes.
@@ -994,8 +1016,9 @@ class MongodbProcessStore(StoreProcesses, MongodbStore, ListingMixin):
             return items, total
         return [Process(item) for item in found]
 
-    @staticmethod
-    def _apply_search_filter(keywords,      # type: Optional[str]
+    @classmethod
+    def _apply_search_filter(cls,
+                             keywords,      # type: Optional[str]
                              title,         # type: Optional[str]
                              description,   # type: Optional[str]
                              q,             # type: Optional[str]
@@ -1018,19 +1041,19 @@ class MongodbProcessStore(StoreProcesses, MongodbStore, ListingMixin):
                 conditions.append({"$or": alternatives})
         for field, text in [("title", title), ("description", description)]:
             if text:
-                conditions.append(MongodbProcessStore._apply_text_filter(field, text))
+                conditions.append(cls._apply_text_filter(field, text))
         for expression in [q, query]:
             if expression:
-                conditions.append(MongodbProcessStore._apply_query_filter(expression))
+                conditions.append(cls._apply_query_filter(expression))
         if version:
-            conditions.append(MongodbProcessStore._apply_version_filter(version))
+            conditions.append(cls._apply_version_filter(version))
         if license:
-            conditions.append(MongodbProcessStore._apply_license_filter(license))
+            conditions.append(cls._apply_license_filter(license))
         if type:
             types = [value for item in type.split(",") for value in ProcessType.resolve(item)]
             conditions.append({"type": {"$in": types}})
         if filter_ast:
-            translator = MongoFilterTranslator.for_processes()
+            translator = cls.get_filter_translator()
             conditions.append({"$expr": translator.translate(filter_ast)})
         return conditions
 
@@ -1288,6 +1311,22 @@ class MongodbJobStore(StoreJobs, MongodbStore, ListingMixin):
     Uses `MongoDB` to store job attributes.
     """
 
+    _queryable_schema = sd.JobStatusInfo()
+    _queryable_search_schema = sd.GetJobsQueries()
+    _filter_properties = (
+        (_queryable_schema["id"], "$id"),
+        (_queryable_schema["status"], "$status"),
+        (_queryable_schema["processID"], "$process"),
+        (_queryable_search_schema["provider"], "$service"),
+        (_queryable_schema["created"], "$created"),
+        (_queryable_schema["started"], "$started"),
+        (_queryable_schema["finished"], "$finished"),
+    )
+
+    def get_queryables(self):
+        # type: () -> Dict[str, OpenAPISchema]
+        return self._get_queryables()
+
     def __init__(self, *args, **kwargs):
         # type: (*Any, **Any) -> None
         db_args, db_kwargs = MongodbStore.get_args_kwargs(*args, **kwargs)
@@ -1521,7 +1560,7 @@ class MongodbJobStore(StoreJobs, MongodbStore, ListingMixin):
         search_filters.update(self._apply_access_filter(access, request))
         search_filters.update(self._apply_datetime_filter(datetime_interval))
         if filter_ast:
-            translator = MongoFilterTranslator.for_jobs()
+            translator = self.get_filter_translator()
             search_filters.setdefault("$and", []).append({"$expr": translator.translate(filter_ast)})
 
         # minimal operation, only search for matches and sort them

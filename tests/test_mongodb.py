@@ -4,7 +4,7 @@ Based on unittests in https://github.com/wndhydrnt/python-oauth2/tree/master/oau
 
 import datetime
 import unittest
-from typing import Any, Dict
+from typing import Any, Dict, Type, Union
 
 import mock
 import pytest
@@ -14,7 +14,9 @@ from pymongo.collection import Collection
 
 from weaver.datatype import Service
 from weaver.exceptions import ListingInvalidParameter
-from weaver.store.mongodb import MongodbServiceStore, MongoFilterTranslator
+from weaver.store.mongodb import MongodbJobStore, MongodbProcessStore, MongodbServiceStore, MongoFilterTranslator
+from weaver.wps_restapi import swagger_definitions as sd
+from weaver.wps_restapi.colander_extras import OAS3TypeConversionDispatcher
 
 
 @pytest.mark.parametrize(
@@ -103,7 +105,7 @@ def test_mongo_filter_translator_operators(node, expected):
     """
     Tests translation of supported logical, scalar, array, and pattern filter operations.
     """
-    assert MongoFilterTranslator.for_processes().translate(node) == expected
+    assert MongodbProcessStore.get_filter_translator().translate(node) == expected
 
 
 @pytest.mark.parametrize(
@@ -163,7 +165,7 @@ def test_mongo_filter_translator_temporal_operators(node, expected):
     """
     Tests temporal filter translation for bounded, unbounded, and date-valued intervals.
     """
-    assert MongoFilterTranslator.for_processes().translate(node) == expected
+    assert MongodbProcessStore.get_filter_translator().translate(node) == expected
 
 
 @pytest.mark.parametrize(
@@ -183,7 +185,7 @@ def test_mongo_filter_translator_rejects_unsupported_nodes(node):
     Tests unsupported properties, operations, and property comparisons fail explicitly.
     """
     with pytest.raises(ListingInvalidParameter):
-        MongoFilterTranslator.for_processes().translate(node)
+        MongodbProcessStore.get_filter_translator().translate(node)
 
 
 @pytest.mark.parametrize(
@@ -204,8 +206,11 @@ def test_mongo_filter_translator_expands_resolved_values(node, expected):
     """
     Tests that equality filters can match all values returned by a queryable resolver.
     """
-    translator = MongoFilterTranslator({"type": ("$type", MongoFilterTranslator._FIELD_SCALAR)},
-                                       {"type": lambda _: ["application", "application-alias"]})
+    translator = MongoFilterTranslator(
+        {"type": "$type"},
+        {"type": OAS3TypeConversionDispatcher()(sd.ProcessSearchQuery()["type"])},
+        {"type": lambda _: ["application", "application-alias"]},
+    )
     assert translator.translate(node) == expected
 
 
@@ -213,9 +218,63 @@ def test_mongo_filter_translator_job_fields():
     """
     Tests job queryable fields map to their stored MongoDB properties.
     """
-    translator = MongoFilterTranslator.for_jobs()
+    translator = MongodbJobStore.get_filter_translator()
     assert translator.translate(ast.Equal(ast.Attribute("processID"), "proc")) == {"$eq": ["$process", "proc"]}
     assert translator.translate(ast.Equal(ast.Attribute("provider"), "provider")) == {"$eq": ["$service", "provider"]}
+
+
+@pytest.mark.oar_part1
+def test_mongo_filter_translator_custom_properties():
+    # type: () -> None
+    """
+    Tests that injected schemas control array and temporal translation independently of resource-specific fields.
+    """
+    translator = MongoFilterTranslator(
+        {"labels": "$tags", "timestamp": "$recorded"},
+        {
+            "labels": {"type": "array", "items": {"type": "string"}},
+            "timestamp": {"type": "string", "format": "date-time"},
+        },
+    )
+    assert translator.translate(ast.Equal(ast.Attribute("labels"), "climate")) == {
+        "$in": ["climate", {"$ifNull": ["$tags", []]}],
+    }
+    assert translator.translate(ast.TimeAfter(ast.Attribute("timestamp"), datetime.date(2020, 1, 1))) == {
+        "$gt": ["$recorded", datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)],
+    }
+    with pytest.raises(ListingInvalidParameter):
+        translator.translate(ast.Equal(ast.Attribute("id"), "not-injected"))
+
+
+@pytest.mark.parametrize(
+    ["store", "field"],
+    [(MongodbProcessStore, "keywords"), (MongodbJobStore, "status")],
+)
+@pytest.mark.oar_part1
+def test_mongo_store_queryables_reuse_swagger_properties(store, field):
+    # type: (Union[Type[MongodbProcessStore], Type[MongodbJobStore]], str) -> None
+    """
+    Tests that queryable metadata follows the store's existing :term:`OpenAPI` property definitions.
+    """
+    schema = store._queryable_schema[field]
+    with mock.patch.object(schema, "description", "Updated schema documentation"):
+        assert store.get_filter_translator().queryables[field]["description"] == "Updated schema documentation"
+
+
+@pytest.mark.oar_part1
+def test_mongo_process_store_filter_configuration_override():
+    # type: () -> None
+    """
+    Tests that process search uses the concrete store's injected queryable configuration.
+    """
+    class CustomProcessStore(MongodbProcessStore):
+        _filter_properties = ((sd.DescriptionBase()["title"], "$custom_title"),)
+
+    conditions = CustomProcessStore._apply_search_filter(
+        keywords=None, title=None, description=None, q=None, query=None, version=None, license=None, type=None,
+        filter_ast=ast.Equal(ast.Attribute("title"), "climate"),
+    )
+    assert conditions == [{"$expr": {"$eq": ["$custom_title", "climate"]}}]
 
 
 @pytest.mark.parametrize("value", ["not-a-date", 123])

@@ -28,7 +28,7 @@ from webob.multidict import MultiDict
 from tests import resources
 from tests.functional.utils import WpsConfigBase
 from tests.utils import (
-    get_links,
+    get_navigation_links,
     mocked_execute_celery,
     mocked_process_job_runner,
     mocked_process_package,
@@ -75,7 +75,7 @@ from weaver.processes.convert import normalize_ordered_io
 from weaver.processes.types import ProcessType
 from weaver.processes.utils import deploy_process_from_payload
 from weaver.processes.wps_testing import WpsTestProcess
-from weaver.sort import Sort, SortMethods, sort_with_directions
+from weaver.sort import Sort, SortMethods
 from weaver.status import Status
 from weaver.utils import (
     explode_headers,
@@ -493,19 +493,52 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         conf = resp.json["conformsTo"]
         assert f"{sd.OGC_API_PROC_PART1_BASE_URI}/conf/core/process-summary-links" in conf
 
+    @pytest.mark.html
+    @pytest.mark.oap_part1
+    @pytest.mark.oar_part1
+    def test_get_processes_links_representations(self):
+        # type: () -> None
+        """
+        Tests ``self`` and ``alternate`` :term:`Process` listing links across :term:`JSON` and :term:`HTML`.
+        """
+        with mock.patch.dict(self.app.app.registry.settings, {"weaver.wps_restapi_html": True}):
+            response = self.app.get("/processes", params={"limit": 2, "sortby": "+created"}, headers=self.json_headers)
+            links = response.json["links"]
+            self_links = [link for link in links if link["rel"] == "self"]
+            alternate_links = [
+                link for link in links if link["rel"] == "alternate" and link["type"] == ContentType.TEXT_HTML
+            ]
+            assert len(self_links) == len(alternate_links) == 1
+            assert self_links[0]["type"] == ContentType.APP_JSON
+            for link, output_format in [(self_links[0], "json"), (alternate_links[0], "html")]:
+                params = urllib.parse.parse_qs(urllib.parse.urlparse(link["href"]).query)
+                assert params == {"limit": ["2"], "sortby": ["+created"], "f": [output_format]}
+            assert self.app.get(self_links[0]["href"]).json["processes"] == response.json["processes"]
+            alternate = self.app.get(alternate_links[0]["href"])
+            assert alternate.content_type == ContentType.TEXT_HTML
+            headers = alternate.headers.getall("Link")
+            assert any('rel="self"' in link and f'type="{ContentType.TEXT_HTML}"' in link for link in headers)
+            assert any('rel="alternate"' in link and f'type="{ContentType.APP_JSON}"' in link for link in headers)
+
     @pytest.mark.oar_part1
     def test_get_processes_queryables(self):
         # type: () -> None
         """
-        Tests discoverable process search parameters generated from the actual listing schema.
+        Tests discoverable process filter properties and their value types.
         """
-        resp = self.app.get("/queryables/processes", headers=self.json_headers)
+        resp = self.app.get("/queryables/processes", headers={"Accept": ContentType.APP_SCHEMA_JSON})
         assert resp.status_code == 200, resp.text
         assert resp.content_type == ContentType.APP_SCHEMA_JSON
-        jsonschema.Draft7Validator.check_schema(resp.json)
-        assert set(resp.json["properties"]) == {child.name for child in sd.GetProcessesQuery().children}
-        assert {"keywords", "q", "query", "version", "sortby", "datetime",
-                "license", "type", "filter"}.issubset(resp.json["properties"])
+        assert resp.json["$schema"] == jsonschema.Draft202012Validator.META_SCHEMA["$id"]
+        assert resp.json["$id"].endswith("/queryables/processes")
+        jsonschema.Draft202012Validator.check_schema(resp.json)
+        assert set(resp.json["properties"]) == {
+            "id", "title", "description", "keywords", "version", "type", "license", "created",
+        }
+        assert resp.json["properties"]["keywords"]["items"]["type"] == "string"
+        assert resp.json["properties"]["keywords"]["items"]["minLength"] == 1
+        assert resp.json["properties"]["created"]["format"] == "date-time"
+        assert not jsonschema.Draft202012Validator(resp.json).is_valid({"unknown": "value"})
         specification = self.app.get("/json", headers=self.json_headers)
         assert specification.status_code == 200, specification.text
         assert "/queryables/processes" in specification.json["paths"]
@@ -516,6 +549,29 @@ class WpsRestApiProcessesTest(WpsConfigBase):
             and link["href"].endswith("/queryables/processes")
             for link in landing.json["links"]
         )
+
+    @parameterized.expand([
+        ("id", 200),
+        ("keywords", 200),
+        ("created", 200),
+        ("page", 400),
+        ("unknown", 400),
+    ])
+    @pytest.mark.oar_part1
+    def test_get_processes_queryables_filter_fields(self, field, status):
+        # type: (str, int) -> None
+        """
+        Tests that discovered process properties can be used in filter expressions.
+
+        The ``page`` HTTP query parameter controls pagination, but is not a queryable resource property.
+        Both ``page`` and the unsupported ``unknown`` property must therefore be rejected inside filter expressions.
+        """
+        listing = self.app.get("/processes", headers=self.json_headers).json
+        link = next(link for link in listing["links"] if link["rel"] == sd.OGC_API_REL_QUERYABLES_URI)
+        schema = self.app.get(link["href"], headers={"Accept": ContentType.APP_SCHEMA_JSON}).json
+        assert (field in schema["properties"]) == (status == 200)
+        path = get_path_kvp("/processes", filter=f"{field} IS NULL")
+        self.app.get(path, headers=self.json_headers, status=status)
 
     @parameterized.expand([
         ("queryables", sd.OGC_API_REL_QUERYABLES_URI),
@@ -543,17 +599,16 @@ class WpsRestApiProcessesTest(WpsConfigBase):
     def test_get_processes_sortables(self):
         # type: () -> None
         """
-        Tests that process sortables describe the sorting fields enumerated by the ``sortby`` queryable.
+        Tests that process sortables describe the fields accepted by ``sortby``.
         """
-        queryables = self.app.get("/queryables/processes", headers=self.json_headers).json
-        sortby = queryables["properties"]["sortby"]
-        assert sortby["type"] == "array"
-        assert sortby["items"]["enum"] == sort_with_directions(SortMethods.PROCESS)
-
-        resp = self.app.get("/sortables/processes", headers=self.json_headers)
+        resp = self.app.get("/sortables/processes", headers={"Accept": ContentType.APP_SCHEMA_JSON})
         assert resp.status_code == 200, resp.text
         assert resp.content_type == ContentType.APP_SCHEMA_JSON
-        jsonschema.Draft7Validator.check_schema(resp.json)
+        assert resp.json["$schema"] == jsonschema.Draft202012Validator.META_SCHEMA["$id"]
+        assert resp.json["$id"].endswith("/sortables/processes")
+        jsonschema.Draft202012Validator.check_schema(resp.json)
+        assert not jsonschema.Draft202012Validator(resp.json).is_valid({"unknown": "value"})
+        self.app.get("/processes", params={"sortby": "unknown"}, headers=self.json_headers, status=400)
         assert set(resp.json["properties"]) == set(SortMethods.PROCESS)
         assert resp.json["properties"][Sort.CREATED]["format"] == "date-time"
 
@@ -631,7 +686,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         proc_url = f"{base_url}/processes"
         assert len(resp.json["processes"]) == limit
         assert "links" in resp.json
-        links = get_links(resp.json["links"])
+        links = get_navigation_links(resp.json["links"])
         assert links["collection"] == proc_url
         assert links["search"] == proc_url
         assert links["up"] == f"{base_url}/"
@@ -645,7 +700,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         resp = self.app.get(path, headers=self.json_headers)
         assert len(resp.json["processes"]) == limit
         assert "links" in resp.json
-        links = get_links(resp.json["links"])
+        links = get_navigation_links(resp.json["links"])
         assert links["collection"] == proc_url
         assert links["search"] == proc_url
         assert links["up"] == f"{base_url}/"
@@ -659,7 +714,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         resp = self.app.get(path, headers=self.json_headers)
         assert len(resp.json["processes"]) == remain, "Last page should have only remaining processes."
         assert "links" in resp.json
-        links = get_links(resp.json["links"])
+        links = get_navigation_links(resp.json["links"])
         assert links["collection"] == proc_url
         assert links["search"] == proc_url
         assert links["up"] == f"{base_url}/"
@@ -6416,7 +6471,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
     def test_get_processes_filter_cql2(self, _, query, expected):
         # type: (str, JSON, List[str]) -> None
         """
-        Tests that CQL2 ``filter`` expressions are applied by the same listing aggregation as the other search fields.
+        Tests that :term:`CQL2` ``filter`` expressions use the same listing aggregation as the other search fields.
         """
         for suffix, title, version, proc_type, created in [
             ("a", "Filter one", "1.0.0", ProcessType.APPLICATION, "2020-01-01T00:00:00Z"),
@@ -6522,7 +6577,7 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert resp.json["count"] == 1
         processes = resp.json["processes"]
         assert (processes[0]["id"] if detail else processes[0]) == "test-search-a"
-        links = get_links(resp.json["links"])
+        links = get_navigation_links(resp.json["links"])
         next_response = self.app.get(links["next"], headers=self.json_headers)
         assert next_response.status_code == 200, next_response.text
         assert next_response.json["total"] == 2

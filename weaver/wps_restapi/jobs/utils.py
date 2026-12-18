@@ -98,6 +98,7 @@ from weaver.wps.utils import (
 from weaver.wps_restapi import swagger_definitions as sd
 from weaver.wps_restapi.processes.utils import resolve_process_tag
 from weaver.wps_restapi.providers.utils import forbid_local_only
+from weaver.wps_restapi.records import get_catalog_format_links
 from weaver.wps_restapi.utils import get_wps_restapi_base_url
 
 if TYPE_CHECKING:
@@ -337,7 +338,7 @@ def get_job_list_links(job_total, filters, grouped, request):
     if cur_page < 0 or cur_page > max_page:
         raise IndexError(f"Page index {cur_page} is out of range from [0,{max_page}].")
 
-    links = []
+    links = get_catalog_format_links(request, job_path, html_supported=not grouped)
     if alt_path:
         links.append({
             "href": get_path_kvp(alt_path, page=cur_page, **alt_kvp), "rel": "alternate",

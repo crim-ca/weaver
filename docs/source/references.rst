@@ -129,6 +129,14 @@
 .. _ogc-api-standards: https://ogcapi.ogc.org/
 .. |ogc-api-common| replace:: *OGC API - Common*
 .. _ogc-api-common: https://ogcapi.ogc.org/common/
+.. |ogc-api-common-part1| replace:: *OGC API - Common - Part 1: Core*
+.. _ogc-api-common-part1: https://docs.ogc.org/is/19-072/19-072.html
+.. |ogc-api-common-part2| replace:: *OGC API - Common - Part 2: Geospatial Data*
+.. _ogc-api-common-part2: https://docs.ogc.org/DRAFTS/20-024.html
+.. |ogc-api-common-part3| replace:: *OGC API - Common - Part 3 / Features - Part 5: Schemas*
+.. _ogc-api-common-part3: https://docs.ogc.org/is/23-058r2/23-058r2.html
+.. |ogc-api-features-part5| replace:: *OGC API - Features - Part 5: Schemas*
+.. _ogc-api-features-part5: https://docs.ogc.org/DRAFTS/23-058r1.html
 .. |ogc-api-coverages| replace:: *OGC API - Coverages*
 .. _ogc-api-coverages: https://ogcapi.ogc.org/coverages/
 .. |ogc-api-features| replace:: *OGC API - Features*
@@ -139,6 +147,8 @@
 .. _ogc-api-tiles: https://ogcapi.ogc.org/tiles/
 .. |ogc-api-records| replace:: *OGC API - Records*
 .. _ogc-api-records: https://github.com/opengeospatial/ogcapi-records
+.. |ogc-api-records-part1| replace:: *OGC API - Records - Part 1: Core*
+.. _ogc-api-records-part1: https://docs.ogc.org/is/20-004r1/20-004r1.html
 .. |ogc-api-proc| replace:: *OGC API - Processes*
 .. _ogc-api-proc: https://github.com/opengeospatial/ogcapi-processes
 .. |ogc-proc-long| replace:: |ogc-api-proc|_ (WPS-REST bindings)

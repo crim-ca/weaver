@@ -100,13 +100,31 @@ curl -X GET \
 ### OGC API - Common, Records and CQL2
 
 - Common Part 1: Shared API requirements and recommendations, including problem details.
-- Common Part 2 `simple-query`: Query parameter conventions used for discovery.
+- Common Part 2: Collection requirements depend on `/collections` endpoints and their collection metadata schemas.
+  Keep these requirements commented out when those endpoints and responses are not implemented.
+- Common Part 3 (co-branded with Features Part 5): Shared `schemas` definitions guide schema representations.
+  Its collection-based `queryables` and `sortables` discovery classes are not claimed for local resource catalogs.
+  Advertise applicable shared schema definitions using the Common namespace, not duplicate Features URIs.
 - Common Part 5: Create, replace, delete, update, handling and return-representation capabilities.
 - Records Part 1: `autodiscovery`, `local-resources-catalog`, query parameters, sorting, filtering and `cql-filter`.
+  Use its local resource catalog queryables link and sortable discovery requirements for `/processes` and `/jobs`.
 - CQL2: `basic-cql2`, `cql2-json` and `cql2-text` for process and job filtering.
 
 The discovery endpoints include `/queryables/processes`, `/queryables/jobs`, `/sortables/processes`
 and `/sortables/jobs`, with catalog links from `/queryables` and `/sortables`.
+
+Do not restore the retired Common Part 1 `collections/rc-*`, `umd-collection`, or Common Part 2 `simple-query`
+identifiers. The current Common Part 2 collection requirements use `collections-list-*` and `description-*`.
+The `/processes` and `/jobs` endpoints are Records local resource catalogs, not Common Part 2 `/collections` resources.
+Requirements depending on `/collections`, its collection metadata schemas or Features GeoJSON conformance remain
+commented out. Common definitions serve as alignment references without implying those conformance claims.
+Check the namespace scheme against each document, rather than normalizing all OGC identifiers to HTTP or HTTPS.
+
+Queryables describe the resource properties accepted by the existing store filter translator, not HTTP query parameters.
+Queryables and sortables include `$schema` and set `additionalProperties: false`, consistent with HTTP 400 responses
+for unknown filter or sorting properties.
+The generic `/queryables` and `/sortables` endpoints are link indexes to the corresponding processes and jobs endpoints,
+not themselves schema documents.
 
 ### OGC API - Processes Part 1: Core (v1.0 and v2.0)
 
@@ -279,7 +297,11 @@ grep -n -A1 "_ogc-api-proc-part4" docs/source/references.rst
 | `ogc-api-proc-part3`              | OGC API - Processes Part 3: Workflows and Chaining      |
 | `ogc-api-proc-part4`              | OGC API - Processes Part 4: Job Management              |
 | `ogc-api-proc-part5`              | OGC API - Processes Part 5: Provenance and Profiles     |
-| `ogc-api-common`                  | OGC API - Common                                        |
+| `ogc-api-common-part1`            | OGC API - Common Part 1: Core                           |
+| `ogc-api-common-part2`            | OGC API - Common Part 2: Geospatial Data                |
+| `ogc-api-common-part3`            | OGC API - Common Part 3 / Features Part 5: Schemas      |
+| `ogc-api-features-part5`          | Published OGC API - Features Part 5 draft               |
+| `ogc-api-records-part1`           | OGC API - Records Part 1: Core                          |
 
 Fetch the referenced document and search for the requirement/recommendation/permission identifiers
 (e.g.: `/req/job-management/update-body`) within the corresponding conformance class section.

@@ -124,10 +124,33 @@ class GenericApiRoutesTestCase(WpsConfigBase):
 
     @pytest.mark.oar_part1
     def test_conformance_records_queryables(self):
-        resp = self.app.get("/conformance", headers=self.json_headers)
+        """
+        Tests that discovery claims use Records catalogs rather than Common collection-based requirements.
+        """
+        resp = self.app.get("/conformance", params={"category": "all"}, headers=self.json_headers)
+        conformance = resp.json["conformsTo"]
         records = sd.OGC_API_RECORDS_PART1_BASE_URI
         for name in ["sorting", "filtering", "cql-filter"]:
-            assert f"{records}/conf/{name}" in resp.json["conformsTo"]
+            assert f"{records}/conf/{name}" in conformance
+        for requirement in [
+            "req/features-filter/filtering/queryables-link",
+            "req/sorting/get-sortables-op",
+            "req/sorting/get-sortables-success",
+            "rec/sorting/sortables-schema",
+        ]:
+            assert f"{records}/{requirement}" in conformance
+        assert f"{sd.OGC_API_COMMON_PART3_BASE_URI}/conf/schemas" in conformance
+        unsupported = (
+            f"{sd.OGC_API_COMMON_PART2_BASE_URI}/conf/collections",
+            f"{sd.OGC_API_COMMON_PART2_BASE_URI}/req/collections",
+            f"{sd.OGC_API_COMMON_PART2_BASE_URI}/rec/collections",
+            f"{sd.OGC_API_COMMON_PART3_BASE_URI}/conf/queryables",
+            f"{sd.OGC_API_COMMON_PART3_BASE_URI}/req/queryables",
+            f"{sd.OGC_API_COMMON_PART3_BASE_URI}/conf/sortables",
+            f"{sd.OGC_API_COMMON_PART3_BASE_URI}/req/sortables",
+        )
+        assert not any(uri.startswith(unsupported) for uri in conformance)
+        assert not any("/ogcapi-features-" in uri for uri in conformance)
 
     @pytest.mark.oar_part1
     def test_conformance_records_local_resources_catalog(self):
@@ -142,7 +165,6 @@ class GenericApiRoutesTestCase(WpsConfigBase):
             "local-resources-catalog-filtering",
         ]]
         expected += [f"{cql2}/conf/{name}" for name in ["basic-cql2", "cql2-json", "cql2-text"]]
-        expected.append(f"{sd.OGC_API_COMMON_PART2_BASE_URI}/conf/simple-query")
         for conf in expected:
             assert conf in resp.json["conformsTo"]
 

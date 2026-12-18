@@ -241,6 +241,9 @@ OGC_API_PROC_BBOX_SCHEMA = f"{OGC_API_PROC_PART1_SCHEMAS}/bbox.yaml"
 OGC_API_PROC_BBOX_FORMAT = "ogc-bbox"  # equal CRS:84 and EPSG:4326, equivalent to WGS84 with swapped lat-lon order
 OGC_API_PROC_BBOX_CRS = ogc_def.OGC_DEF_CRS_CRS84_URI
 
+OGC_API_COMMON_PART1_EXC_BASE_URI = "http://www.opengis.net/def/exceptions/ogcapi-common-1/1.0"
+OGC_API_COMMON_PART1_EXC_NOT_ACCEPTABLE_URI = f"{OGC_API_COMMON_PART1_EXC_BASE_URI}/not-acceptable"
+
 OGC_API_PROC_PART1_EXC_BASE_URI = "https://www.opengis.net/def/exceptions/ogcapi-processes-1/1.0"
 OGC_API_PROC_PART1_EXC_INVALID_PARAMETER_URI = f"{OGC_API_PROC_PART1_EXC_BASE_URI}/invalid-parameter"
 OGC_API_PROC_PART1_EXC_NO_SUCH_PROCESS_URI = f"{OGC_API_PROC_PART1_EXC_BASE_URI}/no-such-process"
@@ -276,7 +279,8 @@ OGC_API_PROC_PART5_EXC_UNSUPPORTED_METADATA_PROFILE_URI = (
 OGC_API_PROC_PART5_METADATA_PROFILE_REL_URI = "https://www.opengis.net/def/profile"
 OGC_SPEC_BASE_URI = "http://www.opengis.net/spec"
 OGC_API_COMMON_PART1_BASE_URI = f"{OGC_SPEC_BASE_URI}/ogcapi-common-1/1.0"
-OGC_API_COMMON_PART2_BASE_URI = f"{OGC_SPEC_BASE_URI}/ogcapi-common-2/1.0"
+OGC_API_COMMON_PART2_BASE_URI = "https://www.opengis.net/spec/ogcapi-common-2/1.0"
+OGC_API_COMMON_PART3_BASE_URI = f"{OGC_SPEC_BASE_URI}/ogcapi-common-3/1.0"
 OGC_API_COMMON_PART5_BASE_URI = f"{OGC_SPEC_BASE_URI}/ogcapi-common-5/1.0"
 OGC_API_CQL2_BASE_URI = f"{OGC_SPEC_BASE_URI}/cql2/1.0"
 OGC_API_RECORDS_PART1_BASE_URI = f"{OGC_SPEC_BASE_URI}/ogcapi-records-1/1.0"
@@ -1797,6 +1801,7 @@ class DeployMinMaxOccurs(ExtendedMappingSchema):
 class ProcessDescriptionType(DescriptionBase, DescriptionExtra):
     id = ProcessIdentifierTag()
     version = Version(missing=None, default=None, example="1.2.3")
+    created = ExtendedSchemaNode(DateTime(), missing=drop, description="Timestamp when the process was registered.")
     mutable = ExtendedSchemaNode(Boolean(), default=True, description=(
         "Indicates if the process is mutable (dynamically deployed), or immutable (builtin with this instance)."
     ))
@@ -1876,6 +1881,8 @@ class FilterSchema(ExtendedMappingSchema):
         description="Filter expression according to the specified parsing language.",
         missing=drop,  # optional since combined within other JSON schema definitions
     )
+    # 'filter-crs' intentionally retains its constrained 'anyOf' representations without a redundant 'type'.
+    # https://github.com/opengeospatial/ogcapi-features/issues/1146
     filter_crs = AnyCRS(
         name="filter-crs",
         missing=drop,
@@ -8710,8 +8717,8 @@ class CatalogLinksResponseSchema(ExtendedMappingSchema):
 
 
 class QueryablesResponseSchema(ExtendedMappingSchema):
-    description = "Supported catalog query parameters."
-    body = PermissiveMappingSchema(description="JSON Schema describing supported catalog query parameters.")
+    description = "Catalog properties supported in filter expressions."
+    body = PermissiveMappingSchema(description="JSON Schema describing filterable catalog properties.")
 
 
 class SortablesResponseSchema(ExtendedMappingSchema):

@@ -16,8 +16,7 @@ Changes:
   ``filtering``) conformance classes, ``ogc-catalog`` landing page links for ``/processes`` and ``/jobs``,
   and ``recordsArrayName`` in their listings
   (resolves `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
-- Add ``cql2/1.0`` ``basic-cql2``, ``cql2-json`` and ``cql2-text`` and `OGC API - Common` Part 2
-  ``simple-query`` conformance classes
+- Add ``cql2/1.0`` ``basic-cql2``, ``cql2-json`` and ``cql2-text`` conformance classes
   (resolves `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
 - Add ``keywords`` query parameter on ``GET /processes`` with ``,`` for AND, ``|`` for OR and ``!``/``~`` for NOT
   (resolves `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
@@ -148,6 +147,15 @@ Changes:
 
 Fixes:
 ------
+- Replace obsolete `OGC API - Common Part 1` collection declarations and leave inapplicable `Common Part 2`
+  collection and `Common Part 3` discovery requirements commented out.
+  Advertise `Records Part 1` queryables link and sortable discovery requirements for `Process` and `Job` catalogs.
+  Align queryables with filterable resource properties and reject unknown filter and sorting properties
+  (relates to `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
+- Derive queryable definitions from existing `OpenAPI` schemas and configure generic `CQL2` translation in each store
+  (relates to `#646 <https://github.com/crim-ca/weaver/issues/646>`_).
+- Add missing `Job` listing ``self`` and JSON/HTML ``alternate`` links, preserving search and paging parameters.
+  Advertise alternate representations consistently for `Process` listings.
 - Advertise the `OGC API - Processes Part 1 Core v2.0` ``/conf/remote-collections`` class and correct its
   access requirement URI to use ``/req/remote-collections/access``.
 - Fix missing commas in the conformance classes list that merged consecutive ``process-execute`` entries
@@ -175,7 +183,7 @@ Changes:
   resolves `#990 <https://github.com/crim-ca/weaver/issues/990>`_).
 - Update from Node 24 to Node 26 in `base.dockerfile`.
 - Expand usage documentation with service discovery, configuration and caching, bounding-box and multiple-input
-  examples, workflow chaining, and quotation and billing operations 
+  examples, workflow chaining, and quotation and billing operations
   (resolves `#61 <https://github.com/crim-ca/weaver/issues/61>`_).
 - Clarify data-source and WPS registration fields, request-cache invalidation and bypass behavior, and supported
   `Request Options` parameters (relates to `#61 <https://github.com/crim-ca/weaver/issues/61>`_).

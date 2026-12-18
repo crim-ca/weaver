@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         ExecutionSubscribers,
         JSON,
         MetadataQueryScope,
+        OpenAPISchema,
         SettingsType,
         TypedDict
     )
@@ -100,6 +101,14 @@ class StoreServices(StoreInterface):
 
 class StoreProcesses(StoreInterface):
     type = get_args(StoreProcessesType)[0]
+
+    @abc.abstractmethod
+    def get_queryables(self):
+        # type: () -> Dict[str, OpenAPISchema]
+        """
+        Describes the resource properties supported by filter expressions.
+        """
+        raise NotImplementedError
 
     @abc.abstractmethod
     def save_process(self, process, overwrite=True):
@@ -179,6 +188,14 @@ class StoreProcesses(StoreInterface):
 
 class StoreJobs(StoreInterface):
     type = get_args(StoreJobsType)[0]
+
+    @abc.abstractmethod
+    def get_queryables(self):
+        # type: () -> Dict[str, OpenAPISchema]
+        """
+        Describes the resource properties supported by filter expressions.
+        """
+        raise NotImplementedError
 
     @abc.abstractmethod
     def save_job(self,

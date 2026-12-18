@@ -2,25 +2,30 @@
 Resolution of :term:`OGC API - Records` :term:`Catalog` parameters shared by listing, queryables and sortables
 of processes and jobs.
 """
+import urllib.parse
 from typing import TYPE_CHECKING
 
 import colander
+from jsonschema import Draft202012Validator
 from pyramid.httpexceptions import HTTPBadRequest, HTTPUnprocessableEntity
 from pyramid.response import Response
+from pyramid.settings import asbool
 
-from weaver.formats import ContentType
+from weaver.database import get_db
+from weaver.formats import ContentType, OutputFormat, guess_target_format
 from weaver.sort import Sort
+from weaver.utils import get_path_kvp, get_request_args, get_settings
 from weaver.wps_restapi import swagger_definitions as sd
-from weaver.wps_restapi.colander_extras import OAS3TypeConversionDispatcher
 from weaver.wps_restapi.filter import FilterLanguage
 from weaver.wps_restapi.utils import get_wps_restapi_base_url
 
 if TYPE_CHECKING:
-    from typing import Any, Dict
+    from typing import Any, Dict, List, Type, Union
 
     from cornice import Service
 
-    from weaver.typedefs import AnyViewResponse, JSON, PyramidRequest
+    from weaver.store.base import StoreJobs, StoreProcesses
+    from weaver.typedefs import AnyViewResponse, JSON, OpenAPISchema, PyramidRequest
 
 
 def resolve_queryables_params(params):
@@ -61,22 +66,27 @@ def resolve_queryables_params(params):
     return params
 
 
-def schema_response(body):
-    # type: (JSON) -> AnyViewResponse
+def schema_response(request, properties):
+    # type: (PyramidRequest, Dict[str, OpenAPISchema]) -> AnyViewResponse
     """
     Provides the JSON Schema body using the media-type indicated by :term:`OGC API - Records`.
     """
-    return Response(json_body=body, content_type=ContentType.APP_SCHEMA_JSON)
+    return Response(json_body={
+        "$schema": Draft202012Validator.META_SCHEMA["$id"],
+        "$id": request.path_url,
+        "type": "object",
+        "additionalProperties": False,
+        "properties": properties,
+    }, content_type=ContentType.APP_SCHEMA_JSON)
 
 
-def get_queryables_schema(request, schema):
-    # type: (PyramidRequest, colander.SchemaNode) -> AnyViewResponse
+def get_queryables_schema(request, store_type):
+    # type: (PyramidRequest, Union[Type[StoreJobs], Type[StoreProcesses]]) -> AnyViewResponse
     """
-    Describes supported :term:`Catalog` parameters using the same schema that validates listing requests.
+    Describes filterable :term:`Catalog` properties from the store that evaluates filter expressions.
     """
-    queryables = OAS3TypeConversionDispatcher()(schema)
-    queryables["$id"] = request.path_url
-    return schema_response(queryables)
+    store = get_db(request).get_store(store_type)
+    return schema_response(request, store.get_queryables())
 
 
 def get_sortables_schema(request, schema):
@@ -85,17 +95,37 @@ def get_sortables_schema(request, schema):
     Describes supported :term:`Catalog` sorting fields using the enum values that validate the ``sortby`` parameter.
     """
     fields = sorted({field.lstrip("+-") for field in schema.children[0].validator.choices})
-    properties = {}
+    properties = {}  # type: Dict[str, OpenAPISchema]
     for field in fields:
         properties[field] = {"title": field, "type": "string"}
         if field in [Sort.CREATED, Sort.FINISHED]:
             properties[field]["format"] = "date-time"
-    return schema_response({
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": request.path_url,
-        "type": "object",
-        "properties": properties,
-    })
+    return schema_response(request, properties)
+
+
+def get_catalog_format_links(request, url, html_supported=True):
+    # type: (PyramidRequest, str, bool) -> List[JSON]
+    """
+    Provides ``self`` and ``alternate`` representation links while preserving :term:`Catalog` queries.
+    """
+    current_format = OutputFormat.get(guess_target_format(request))
+    formats = {OutputFormat.JSON: ContentType.APP_JSON}
+    if html_supported and asbool(get_settings(request).get("weaver.wps_restapi_html", True)):
+        formats[OutputFormat.HTML] = ContentType.TEXT_HTML
+    params = {
+        urllib.parse.quote(name, safe=""): urllib.parse.quote(value, safe="")
+        for name, value in get_request_args(request).items()
+        if name not in ["f", "format"]
+    }
+    links = []
+    for output_format, content_type in formats.items():
+        links.append({
+            "href": get_path_kvp(url, **params, f=output_format),
+            "rel": "self" if output_format == current_format else "alternate",
+            "type": content_type,
+            "title": f"{output_format.upper()} representation of the current listing.",
+        })
+    return links
 
 
 def get_catalog_links(request, rel, services):

@@ -85,7 +85,7 @@ def get_job_queryables(request):
     """
     Describes supported job queryables.
     """
-    return get_queryables_schema(request, sd.GetJobsQueries())
+    return get_queryables_schema(request, StoreJobs)
 
 
 @sd.jobs_sortables_service.get(
@@ -836,7 +836,7 @@ def get_job_output(request):
     if result_media_type not in possible_media_types:
         raise HTTPNotAcceptable(json={
             "title": "NotAcceptable",
-            "type": "http://www.opengis.net/def/exceptions/ogcapi-common-1/1.0/not-acceptable",
+            "type": sd.OGC_API_COMMON_PART1_EXC_NOT_ACCEPTABLE_URI,
             "detail": "The requested output format cannot be generated for this output.",
             "status": HTTPNotAcceptable.code,
             "cause": (

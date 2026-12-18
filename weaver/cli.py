@@ -1548,8 +1548,8 @@ class WeaverClient(object):
         :param datetime: Filter by process creation datetime or interval.
         :param license: Filter by process license.
         :param process_type: Filter by process type or resource type URI.
-        :param filter: CQL expression string or CQL2-JSON object/array.
-        :param filter_lang: Language used to parse the CQL filter expression.
+        :param filter: :term:`CQL` expression string or :term:`CQL2-JSON <CQL2>` object/array.
+        :param filter_lang: Language used to parse the :term:`CQL` filter expression.
         :param filter_crs: Coordinate reference system for spatial filter properties.
         :returns: Results of the operation.
         """
@@ -2502,8 +2502,8 @@ class WeaverClient(object):
         :param provider: Obtain jobs only matching remote :term:`Provider`.
         :param tags: Obtain jobs filtered by matching tags. Jobs must match all tags simultaneously, not one of them.
         :param datetime: Filter jobs by their creation datetime or interval.
-        :param filter: CQL2 filter expression to match jobs.
-        :param filter_lang: Language used to parse the CQL2 filter expression.
+        :param filter: :term:`CQL2` filter expression to match jobs.
+        :param filter_lang: Language used to parse the :term:`CQL2` filter expression.
         :param filter_crs: Coordinate reference system for spatial filter properties.
         :returns: Retrieved status of the job.
         """

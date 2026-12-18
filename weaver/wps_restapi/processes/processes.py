@@ -71,7 +71,7 @@ def get_process_queryables(request):
     """
     Describes supported process queryables.
     """
-    return get_queryables_schema(request, sd.GetProcessesQuery())
+    return get_queryables_schema(request, StoreProcesses)
 
 
 @sd.processes_sortables_service.get(

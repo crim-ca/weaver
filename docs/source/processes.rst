@@ -658,7 +658,7 @@ definitions. The same :term:`OGC API - Records` search capabilities are availabl
         must match the ``license`` query parameter.
       - | ``license=apache``
     * - ``filter``, ``filter-lang``, ``filter-crs``
-      - Applies a `CQL2` expression over the queryable fields (see :ref:`table-process-queryables`).
+      - Applies a :term:`CQL2` expression over the queryable fields (see :ref:`table-process-queryables`).
         The ``filter-lang`` query parameter defaults to ``cql2-text`` or ``cql2-json`` according to the
         ``filter`` contents provided.
       - | ``filter=version >= '1.2.0' AND type = 'workflow'``
@@ -683,7 +683,7 @@ sorting, pagination and ``detail=false``. Terms are not regular expressions, and
     These parameters cannot be combined with ``providers=true``, since remote :term:`Provider` listings
     cannot apply the filters.
 
-To discover which parameters and sorting fields can be employed, the following endpoints are provided.
+To discover which properties can be used in filter expressions and sorting, the following endpoints are provided.
 They respond using the ``application/schema+json`` :term:`Media-Type` as a JSON Schema document.
 
 .. list-table:: Queryables and Sortables Endpoints
@@ -694,15 +694,18 @@ They respond using the ``application/schema+json`` :term:`Media-Type` as a JSON 
     * - Endpoint
       - Description
     * - ``/queryables/processes``, ``/queryables/jobs``
-      - Parameters supported to search the corresponding listing.
+      - Properties supported in filter expressions on the corresponding listing.
     * - ``/sortables/processes``, ``/sortables/jobs``
       - Fields accepted by the ``sortby`` parameter of the corresponding listing.
     * - ``/queryables``, ``/sortables``
       - Only provide links toward the above endpoints.
 
-These endpoints are advertised in the landing page and in the listings using the
+Following |ogc-api-records-part1|_ local resources catalog filtering and sorting, these endpoints are advertised
+in the landing page and in the listings using the
 ``http://www.opengis.net/def/rel/ogc/1.0/queryables`` and ``http://www.opengis.net/def/rel/ogc/1.0/sortables``
 link relations. The ``sortby`` parameter is an array provided as comma-separated values.
+Schema representations align with the co-branded |ogc-api-common-part3|_ and |ogc-api-features-part5|_ definitions
+without claiming their collection-based discovery classes.
 
 .. _proc_op_undeploy:
 .. _proc_op_replace:
@@ -2762,12 +2765,12 @@ At the moment, the following languages (case-insensitive) are handled in `Weaver
       - ``jfe``
 
 .. note::
-    Although there are a lot of "*Common Query Language*" (CQL) variations, most of them only imply minimal
+    Although there are many :term:`CQL` variations, most of them only imply minimal
     variations between some operations, sometimes allowing alternate or additional systax and/or operators.
 
     Because most |ogc-api-standards|_ rely extensively on |filter-cql2-json|_ or |filter-cql2-text|_ encodings,
     and that most of them have common bases that can be easily translated, all language variants
-    will be converted to an appropriate and equivalent CQL2-based definition, before submitting
+    will be converted to an appropriate and equivalent :term:`CQL2`-based definition, before submitting
     it to the :term:`Collection` resolution operation.
 
 .. _proc_col_inputs_examples:

@@ -14,14 +14,14 @@ from pyramid.settings import asbool
 
 from weaver.config import WeaverFeature, get_weaver_configuration
 from weaver.database import get_db
-from weaver.formats import ContentType, OutputFormat, clean_media_type_format, guess_target_format
+from weaver.formats import ContentType, OutputFormat
 from weaver.ogc_definitions import normalize as normalize_ogc_uri
 from weaver.store.base import StoreProcesses
 from weaver.typedefs import MetadataQueryScope, PreferHeaderHandling
 from weaver.utils import VersionFormat, get_header, get_path_kvp, get_request_args, get_settings, make_link_header
 from weaver.visibility import Visibility
 from weaver.wps_restapi import swagger_definitions as sd
-from weaver.wps_restapi.records import resolve_queryables_params
+from weaver.wps_restapi.records import get_catalog_format_links, resolve_queryables_params
 from weaver.wps_restapi.utils import get_wps_restapi_base_url
 
 if TYPE_CHECKING:
@@ -317,11 +317,7 @@ def get_process_list_links(request, paging, total, provider=None):
     else:
         proc_path = sd.processes_service.path
     proc_url = base_url + proc_path
-    req_fmt, req_src = guess_target_format(request, default=ContentType.APP_JSON, return_source=True)
-    req_params = dict(request.params)
-    if req_src == "header":
-        req_fmt = clean_media_type_format(req_fmt)
-        req_params["f"] = OutputFormat.get(req_fmt)
+    links.extend(get_catalog_format_links(request, proc_url))
     links.extend([
         {"href": proc_url, "rel": "collection",
          "type": ContentType.APP_JSON, "title": "Process listing (no filtering queries applied)."},
@@ -331,8 +327,6 @@ def get_process_list_links(request, paging, total, provider=None):
          "type": ContentType.APP_JSON, "title": "Process listing summary (identifiers and count only)."},
         {"href": f"{proc_url}?f=json", "rel": sd.OGC_API_PROC_REL_PROCESSES_URI,
          "type": ContentType.APP_JSON, "title": "List of registered local processes."},
-        {"href": f"{proc_url}?{urllib.parse.urlencode(req_params)}", "rel": "self",
-         "type": req_fmt, "title": "Current process listing."},
     ])
     if provider:
         prov_url = proc_url.rsplit("/", 1)[0]

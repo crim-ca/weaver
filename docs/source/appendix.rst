@@ -57,6 +57,10 @@ Glossary
         .. seealso::
             Refer to the :ref:`proc_builtin` section for more details about available processes.
 
+    Catalog
+        Collection of records described by :term:`OGC API - Records` that can be browsed or searched.
+        Searches employ logically connected predicates such as keywords, temporal extent or other scalar properties.
+
     CLI
         | Command Line Interface
         | Script that offers interactions through shell commands or Python scripts to execute any described operations.
@@ -69,6 +73,19 @@ Glossary
 
         Please refer to the :term:`OGC` official |ogc-collection|_ for more details
         and complementary terminology.
+
+    CQL
+    Common Query Language
+        A family of query languages for expressing filter predicates over resource properties.
+        In `Weaver`, supported variants are converted to :term:`CQL2` for evaluation.
+
+    CQL2
+        The :term:`OGC` :term:`Common Query Language` standard with text and :term:`JSON` encodings of expressions
+        used to filter :term:`Process` and :term:`Job` listings by their queryable properties.
+
+        .. seealso::
+            - |filter-cql2-json|_
+            - |filter-cql2-text|_
 
     CURIE
     Compact URI
@@ -252,10 +269,6 @@ Glossary
     OGC API
         Regroups all the :term:`API` standards defined by :term:`OGC`, including :term:`OGC API - Processes`.
         These are often distinguished from the older :term:`OWS` standards such as :term:`WPS`.
-
-    Catalog
-        Collection of records described by :term:`OGC API - Records` that can be browsed or searched.
-        Searches employ logically connected predicates such as keywords, temporal extent or other scalar properties.
 
     Records
     OGC API - Records
