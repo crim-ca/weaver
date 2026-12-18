@@ -1841,7 +1841,7 @@ class Job(Base, LoggerHandler):
                 job_links.extend([
                     {"href": get_path_kvp(f"{job_url}/prov", f=alt_prov_format),
                      # On the /prov endpoint these links should be present with "alternate"
-                     "rel": "alternate" if self_link == "provenance" else sd.W3C_PROV_SCHEMA_URI,
+                     "rel": "alternate" if self_link == "provenance" else sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI,
                      "type": ProvenanceFormat.as_media_type(alt_prov_format),
                      "profile": ProvenanceFormat.as_profile(alt_prov_format),
                      "title": "Job provenance collected following process execution."}

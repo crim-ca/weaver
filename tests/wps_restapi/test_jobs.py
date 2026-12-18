@@ -4038,7 +4038,7 @@ class WpsRestApiJobsTest(JobUtils):
         links = self.app.get(f"/jobs/{job.id}", headers=self.json_headers).json["links"]
         assert any(lnk["rel"] == "collection" and "profile" in lnk and
                    lnk["href"].endswith(f"/jobs/{job.id}/results?response=collection") for lnk in links)
-        assert any(lnk["rel"] == sd.W3C_PROV_SCHEMA_URI for lnk in links)
+        assert any(lnk["rel"] == sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI and "type" in lnk for lnk in links)
 
         marker = os.path.join(coll_dir, "marker")
         with open(marker, mode="w", encoding="utf-8") as f:

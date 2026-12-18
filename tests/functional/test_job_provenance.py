@@ -586,7 +586,10 @@ class TestJobProvenance(TestJobProvenanceBase):
         resp = self.app.get(self.job_url, headers=self.json_headers)
         assert resp.status_code == 200
         links = resp.json.get("links", [])
-        prov_links = [link for link in links if link.get("rel") == sd.W3C_PROV_SCHEMA_URI]
+        prov_links = [
+            link for link in links
+            if link.get("rel") == sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI and "?" in link.get("href", "")
+        ]
         assert prov_links, "Expected provenance links in successful job status response."
 
         expected_types = {
@@ -606,7 +609,10 @@ class TestJobProvenance(TestJobProvenanceBase):
 
         # unofficial and official relations pointing to the job provenance endpoint
         has_prov_links = [link for link in links if link.get("rel") == "has_provenance"]
-        w3c_prov_links = [link for link in links if link.get("rel") == sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI]
+        w3c_prov_links = [
+            link for link in links
+            if link.get("rel") == sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI and link.get("href", "").endswith("/prov")
+        ]
         assert len(has_prov_links) == 1, "Expected a single 'has_provenance' provenance link."
         assert has_prov_links[0].get("profile") == sd.W3C_PROV_SCHEMA_URI
         assert len(w3c_prov_links) == 1, "Expected a single W3C provenance link."

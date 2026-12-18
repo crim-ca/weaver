@@ -485,9 +485,9 @@ def test_job_display():
 @pytest.mark.parametrize(
     ["self_link", "alt_prov_rel"],
     [
-        # on the job status endpoints, format-specific provenance links are advertised with the W3C PROV relation
-        (None, sd.W3C_PROV_SCHEMA_URI),
-        ("status", sd.W3C_PROV_SCHEMA_URI),
+        # on the job status endpoints, format-specific provenance links use the PROV-AQ 'has_provenance' relation
+        (None, sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI),
+        ("status", sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI),
         # on the "/prov" endpoint itself, they should be advertised as alternate representations of that endpoint
         ("provenance", "alternate"),
     ]
@@ -507,7 +507,10 @@ def test_job_provenance_links(self_link, alt_prov_rel):
     assert has_prov_link["href"] == f"{job_url}/prov"
     assert has_prov_link["profile"] == prov_profile
 
-    w3c_prov_links = [link for link in links if link["rel"] == sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI]
+    w3c_prov_links = [
+        link for link in links
+        if link["rel"] == sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI and link["href"] == f"{job_url}/prov"
+    ]
     assert len(w3c_prov_links) == 1, "Expected a single W3C provenance link."
     w3c_prov_link = w3c_prov_links[0]
     assert w3c_prov_link["href"] == f"{job_url}/prov"
@@ -521,6 +524,11 @@ def test_job_provenance_links(self_link, alt_prov_rel):
     alt_prov_hrefs = {get_path_kvp(f"{job_url}/prov", f=fmt) for fmt in ProvenanceFormat.formats()}
     alt_prov_links = [link for link in links if link["href"] in alt_prov_hrefs]
     assert {link["href"] for link in alt_prov_links} == alt_prov_hrefs
+    assert all(link["rel"] == alt_prov_rel for link in alt_prov_links)
+    assert all(link["profile"] == ProvenanceFormat.as_profile(fmt) for link, fmt in zip(
+        sorted(alt_prov_links, key=lambda lnk: lnk["href"]),
+        sorted(ProvenanceFormat.formats(), key=lambda f: get_path_kvp(f"{job_url}/prov", f=f)),
+    ))
 
 
 def test_job_no_provenance_links_for_unfinished_job():
