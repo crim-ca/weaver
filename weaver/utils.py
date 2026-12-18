@@ -1883,11 +1883,7 @@ def make_link_json(href, rel, title=None, media_type=None, **kwargs):
     return link
 
 
-# Use a dict to allow membership testing and explicit ordering
-LINK_ATTR_ORDER = {
-    key: 1 for key in
-    ("rel", "anchor", "type", "charset", "profile", "title", "hreflang")
-}
+LINK_ATTR_ORDER = ("rel", "anchor", "type", "charset", "profile", "title", "hreflang")
 
 
 def make_link_header(
@@ -1898,7 +1894,7 @@ def make_link_header(
     title=None,     # type: Optional[str]
     charset=None,   # type: Optional[str]
     anchor=None,    # type: Optional[str]
-    profile=None,    # type: Optional[str]
+    profile=None,   # type: Optional[str]
     **kwargs,       # type: Optional[str]
 ):                  # type: (...) -> str
     """
