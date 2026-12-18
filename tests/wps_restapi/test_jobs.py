@@ -2611,20 +2611,24 @@ class WpsRestApiJobsTest(JobUtils):
                 # single-valued outputs: scalar value vs. single "array value"
                 {"identifier": "single_float", "value": 3.14, "mimeType": ContentType.APP_JSON},
                 {"identifier": "single_array", "value": ["only-one-element"], "mimeType": ContentType.APP_JSON},
+                # single-valued output, multiple times
+                {"identifier": "multi_output_values", "value": 1},
+                {"identifier": "multi_output_values", "value": 2},
             ],
         )
 
         # multi-value output: all values retrievable at the output endpoint itself
-        path = sd.job_result_value_service.path.format(job_id=new_job.id,
-                                                       output_id="multi_output")
-        resp = self.app.get(path, headers=self.json_headers)
-        assert resp.status_code == 200
-        assert ContentType.APP_JSON in resp.content_type
-        links = resp.headers.getall("Link")
-        assert any(
-            sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI in link and 'rel="profile"' in link
-            for link in links
-        ), f"ogc-values profile Link header should be present for multi-value output: {links}"
+        for output_id in ["multi_output", "multi_output_values"]:
+            path = sd.job_result_value_service.path.format(job_id=new_job.id,
+                                                           output_id="multi_output")
+            resp = self.app.get(path, headers=self.json_headers)
+            assert resp.status_code == 200
+            assert ContentType.APP_JSON in resp.content_type
+            links = resp.headers.getall("Link")
+            assert any(
+                sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI in link and 'rel="profile"' in link
+                for link in links
+            ), f"ogc-values profile Link header should be present for multi-value output: {links}"
 
         # single-valued outputs: no ogc-values profile, regardless of scalar vs. array-looking value
         for output_id in ["single_float", "single_array"]:
