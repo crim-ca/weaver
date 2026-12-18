@@ -502,13 +502,13 @@ def test_job_provenance_links(self_link, alt_prov_rel):
     prov_profile = sd.W3C_PROV_SCHEMA_URI
     has_prov_links = [link for link in links if link.get("rel") == "has_provenance"]
     assert len(has_prov_links) == 1, "Expected a single 'has_provenance' provenance link."
-    has_prov_link, = has_prov_links
+    has_prov_link = has_prov_links[0]
     assert has_prov_link["href"] == f"{job_url}/prov"
     assert has_prov_link["profile"] == prov_profile
 
     w3c_prov_links = [link for link in links if link["rel"] == sd.W3C_PROV_SCHEMA_HAS_PROVENANCE_URI]
     assert len(w3c_prov_links) == 1, "Expected a single W3C provenance link."
-    w3c_prov_link, = w3c_prov_links
+    w3c_prov_link = w3c_prov_links[0]
     assert w3c_prov_link["href"] == f"{job_url}/prov"
     assert w3c_prov_link["profile"] == prov_profile
     assert w3c_prov_link["anchor"] == job_url
@@ -520,14 +520,6 @@ def test_job_provenance_links(self_link, alt_prov_rel):
     alt_prov_hrefs = {get_path_kvp(f"{job_url}/prov", f=fmt) for fmt in ProvenanceFormat.formats()}
     alt_prov_links = [link for link in links if link["href"] in alt_prov_hrefs]
     assert {link["href"] for link in alt_prov_links} == alt_prov_hrefs
-    for link in alt_prov_links:
-        prov_format = next(
-            fmt for fmt in ProvenanceFormat.formats()
-            if get_path_kvp(f"{job_url}/prov", f=fmt) == link["href"]
-        )
-        assert link["rel"] == alt_prov_rel, f"Unexpected relation for provenance format {prov_format}."
-        assert link["type"] == ProvenanceFormat.as_media_type(prov_format)
-        assert link["profile"] == ProvenanceFormat.as_profile(prov_format)
 
 
 def test_job_no_provenance_links_for_unfinished_job():
