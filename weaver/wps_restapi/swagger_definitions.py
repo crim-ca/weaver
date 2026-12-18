@@ -1892,7 +1892,8 @@ class FilterSchema(ExtendedMappingSchema):
     filter_lang = AnyFilterLanguage(
         name="filter-lang",
         missing=drop,
-        default=drop,  # override to avoid injecting it by default, remote server could use a different default
+        # Avoid injecting a default because a remote server could use another. Reject invalid values instead of dropping.
+        default=null,
         description=AnyFilterLanguage.description + (
             " If unspecified, the filter language will default to CQL2-Text if a string was provided,"
             " or CQL2-JSON if a JSON object or array structure is detected as the filter."

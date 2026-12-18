@@ -1253,6 +1253,19 @@ class WpsRestApiJobsTest(JobUtils):
         resp = self.app.get(path, headers=self.json_headers, expect_errors=True)
         assert resp.status_code == 400
 
+    @pytest.mark.oar_part1
+    @pytest.mark.oap_part1
+    def test_get_jobs_filter_language_invalid(self):
+        # type: () -> None
+        """
+        Tests that unsupported :term:`CQL2` filter languages are rejected rather than inferred.
+        """
+        response = self.app.get(
+            sd.jobs_service.path, params={"filter": "status IS NOT NULL", "filter-lang": "invalid"},
+            headers=self.json_headers, expect_errors=True,
+        )
+        assert response.status_code == 400, response.text
+
     def test_get_jobs_filter_by_tags_single(self):
         path = get_path_kvp(sd.jobs_service.path, tags="unique", detail=False)
         resp = self.app.get(path, headers=self.json_headers)

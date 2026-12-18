@@ -6504,6 +6504,19 @@ class WpsRestApiProcessesTest(WpsConfigBase):
         assert resp.status_code in [400, 422], resp.text
 
     @pytest.mark.oar_part1
+    @pytest.mark.oap_part1
+    def test_get_processes_filter_language_invalid(self):
+        # type: () -> None
+        """
+        Tests that unsupported :term:`CQL2` filter languages are rejected rather than inferred.
+        """
+        response = self.app.get(
+            "/processes", params={"filter": "id IS NOT NULL", "filter-lang": "invalid"},
+            headers=self.json_headers, expect_errors=True,
+        )
+        assert response.status_code == 400, response.text
+
+    @pytest.mark.oar_part1
     def test_get_processes_queryables_link(self):
         resp = self.app.get("/processes", headers=self.json_headers)
         assert resp.status_code == 200

@@ -292,6 +292,14 @@ def test_cwl_package(cwl_path):
         },
         {
             "collection": "https://example.com/collections/test",
+            "filter": "properties.eo:cloud_cover > 0.1",
+        },
+        {
+            "collection": "https://example.com/collections/test",
+            "filter": {"op": "gt", "args": [{"property": "eo:cloud_cover"}, 0.1]},
+        },
+        {
+            "collection": "https://example.com/collections/test",
             "filter": "INTERSECTS(geom, POINT (1 2))",
             "filter-lang": "simple-cql",
             "sortBy": "-eo:cloud_cover,+title",
@@ -389,6 +397,11 @@ def test_collection_input_filter_lang_case_insensitive():
             "collection": "https://example.com/collections/test",
             "filter": "PROPERTY = 123",
             "filter-lang": "cql2-json",
+        },
+        {
+            "collection": "https://example.com/collections/test",
+            "filter": "PROPERTY = 123",
+            "filter-lang": "invalid",
         },
         {
             "collection": "https://example.com/collections/test",
