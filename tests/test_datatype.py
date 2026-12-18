@@ -9,6 +9,7 @@ import pytest
 
 from tests import resources
 from weaver.datatype import Authentication, AuthenticationTypes, DockerAuthentication, Job, Process, Service
+from weaver.exceptions import ProcessNotFound
 from weaver.execute import ExecuteControlOption, ExecuteMode, ExecuteResponse, ExecuteReturnPreference
 from weaver.formats import ContentType
 from weaver.processes.types import ProcessType
@@ -532,3 +533,37 @@ def test_job_no_provenance_links_for_unfinished_job():
         or link.get("profile") == sd.W3C_PROV_SCHEMA_URI
         for link in links
     )
+
+
+@pytest.mark.parametrize(
+    ["max_occurs", "result_value", "expect"],
+    [
+        ("unbounded", "single", True),
+        (2, "single", True),
+        ("2", "single", True),
+        (1, ["a", "b"], False),
+        ("1", ["a", "b"], False),
+        ("abc", "single", True),
+        (None, ["a", "b"], True),
+        (None, ["a"], False),
+        (None, "single", False),
+    ]
+)
+def test_job_is_multi_valued_output(max_occurs, result_value, expect):
+    output_def = {"id": "out"}
+    if max_occurs is not None:
+        output_def["maxOccurs"] = max_occurs
+    process = {"outputs": [output_def]}
+    job = Job(task_id=TEST_UUID, process="test-process")
+    with mock.patch("weaver.processes.utils.get_process", return_value=process):
+        assert job.is_multi_valued_output("out", {"id": "out", "value": result_value}) is expect
+
+
+@pytest.mark.parametrize(
+    ["result_value", "expect"],
+    [(["a", "b"], True), (["a"], False), ("single", False)]
+)
+def test_job_is_multi_valued_output_unresolved_process(result_value, expect):
+    job = Job(task_id=TEST_UUID, process="test-process")
+    with mock.patch("weaver.processes.utils.get_process", side_effect=ProcessNotFound):
+        assert job.is_multi_valued_output("out", {"id": "out", "value": result_value}) is expect

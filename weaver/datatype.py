@@ -992,10 +992,13 @@ class Job(Base, LoggerHandler):
                     max_occurs = get_field(output_def, "max_occurs", search_variations=True, default=None)
                     break
 
-        if isinstance(max_occurs, str):  # e.g.: "unbounded" (any unexpected string is likewise considered multi)
+        if max_occurs == "unbounded":
             return True
-        if isinstance(max_occurs, int):
-            return max_occurs > 1
+        if max_occurs is not None:
+            try:
+                return int(max_occurs) > 1  # quoted numbers are possible (e.g.: "1")
+            except (TypeError, ValueError):
+                return True  # any other unexpected string is considered multi
 
         # cardinality not declared for this output (or process definition unavailable):
         # fall back to the actual number of values stored in the result
