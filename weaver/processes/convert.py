@@ -1005,7 +1005,7 @@ def any2cwl_io(wps_io, io_select):
     wps_default = get_field(wps_io, "default", search_variations=True)
     is_min_null = wps_min_occ in [0, "0"]
     allow_unique = wps_min_occ in [0, "0", 1, "1"]
-    allow_array = wps_max_occ != null and (wps_max_occ == "unbounded" or wps_max_occ > 1)
+    allow_array = wps_max_occ != null and (wps_max_occ == "unbounded" or int(wps_max_occ) > 1)
 
     # If the OGC API 'schema' of the I/O explicitly requested for an array,
     # min occurrence of 1 should be interpreted as needing at least 1 value *in the array*.
