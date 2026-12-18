@@ -31,7 +31,7 @@ from weaver import ogc_definitions as ogc_def
 from weaver.collections.stac import STAC_COLLECTION_PROFILES, AmbiguousCollectionItems, generate_job_collection
 from weaver.collections.utils import collection_api_url, collection_enabled
 from weaver.database import get_db
-from weaver.datatype import Job, Process
+from weaver.datatype import Process
 from weaver.exceptions import (
     InvalidIdentifierValue,
     JobGone,
@@ -102,6 +102,7 @@ from weaver.wps_restapi.utils import get_wps_restapi_base_url
 if TYPE_CHECKING:
     from typing import Any, Dict, List, Literal, NoReturn, Optional, Sequence, Tuple, Type, Union
 
+    from weaver.datatype import Job
     from weaver.execute import AnyExecuteResponse, AnyExecuteReturnPreference, AnyExecuteTransmissionMode
     from weaver.formats import AnyContentEncoding, AnyContentType
     from weaver.processes.constants import JobInputsOutputsSchemaType, JobStatusProfileSchemaType
