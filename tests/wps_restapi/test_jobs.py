@@ -2614,11 +2614,14 @@ class WpsRestApiJobsTest(JobUtils):
                 {"identifier": "single_float", "value": 3.14, "mimeType": ContentType.APP_JSON},
                 {"identifier": "single_str", "value": "text", "mimeType": ContentType.APP_JSON},
                 {"identifier": "single_object", "value": {"key": "value"}, "mimeType": ContentType.APP_JSON},
+                # multi-valued output stored as repeated entries
+                {"identifier": "multi_output_values", "value": 1, "mimeType": ContentType.APP_JSON},
+                {"identifier": "multi_output_values", "value": 2, "mimeType": ContentType.APP_JSON},
             ],
         )
 
         # multi-value output: all values retrievable at the output endpoint itself
-        for output_id in ["multi_output", "multi_single_item"]:
+        for output_id in ["multi_output", "multi_single_item", "multi_output_values"]:
             path = sd.job_result_value_service.path.format(job_id=new_job.id,
                                                            output_id=output_id)
             resp = self.app.get(path, headers=self.json_headers)

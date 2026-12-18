@@ -847,7 +847,7 @@ def get_job_output(request):
         })
 
     resp = resolve_result_single(job, result, output_id, accept, headers=headers, settings=settings)
-    if job.is_multi_valued_output(output_id, result, request=request, settings=settings):
+    if len(results) > 1 or job.is_multi_valued_output(output_id, result, request=request, settings=settings):
         # https://docs.ogc.org/DRAFTS/18-062r3.html#req_core_job-results-async-one-multi-valued-json
         resp.headers.add("Link", make_link_header(sd.OGC_API_PROC_PROFILE_OGC_VALUES_URI, rel="profile"))
     return resp

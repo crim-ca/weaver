@@ -20,7 +20,7 @@
     % for link in links:
     <link rel="${link.rel}" href="${link.href}"
     % if link.get('hreflang'):
-      hreflang="{link.hreflang}"
+      hreflang="${link.hreflang}"
     % endif
     % if link.get('title'):
       title="${link.title}"
