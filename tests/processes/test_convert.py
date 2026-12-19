@@ -86,6 +86,7 @@ from weaver.processes.convert import (
     json2wps_supported_uoms,
     merge_io_fields,
     merge_io_formats,
+    merge_package_io,
     normalize_ordered_io,
     oas2json_io,
     ogcapi2cwl_process,
@@ -1791,6 +1792,53 @@ def test_merge_io_formats_wps_overlaps_cwl():
         Format(ContentType.APP_XML),
         Format(ContentType.TEXT_PLAIN),
     ])
+
+
+@pytest.mark.parametrize(["io_select", "io_type"], [
+    (IO_INPUT, WPS_COMPLEX),
+    (IO_OUTPUT, WPS_COMPLEX),
+    (IO_INPUT, WPS_LITERAL),
+    (IO_OUTPUT, WPS_LITERAL),
+])
+def test_merge_io_profile_metadata(io_select, io_type):
+    """
+    Tests preservation of Part 5 profile links when process I/O are converted and merged.
+    """
+    metadata = [
+        {
+            "role": "https://example.com/role/data-type",
+            "href": "https://example.com/data-type/raster",
+            "rel": "https://www.opengis.net/def/profile",
+        },
+        {
+            "role": "https://example.com/role/generic-input",
+            "href": "https://example.com/profile/input",
+            "rel": "https://www.opengis.net/def/profile",
+        },
+    ]
+    base = {"id": "test", "title": "test", "type": io_type}
+    if io_type == WPS_COMPLEX:
+        base["formats"] = [{"mediaType": "image/tiff"}]
+    cwl_io = json2wps_io(deepcopy(base), io_select)
+    declared = {**base, "metadata": metadata}
+    merged = merge_package_io([declared], [cwl_io], io_select)
+    assert len(merged) == 1
+    result = merged[0]["metadata"]
+    assert len(result) == len(metadata)
+    for expected, actual in zip(metadata, result):
+        assert all(actual[key] == value for key, value in expected.items())
+
+
+@pytest.mark.parametrize(["io_select"], [[IO_INPUT], [IO_OUTPUT]])
+def test_merge_io_legacy_metadata_relation(io_select):
+    """
+    Tests fallback relations for legacy I/O metadata without an explicit relation.
+    """
+    base = {"id": "test", "title": "test", "type": WPS_LITERAL}
+    cwl_io = json2wps_io(deepcopy(base), io_select)
+    declared = {**base, "metadata": [{"href": "https://example.com/metadata", "title": "Legacy Metadata"}]}
+    merged = merge_package_io([declared], [cwl_io], io_select)
+    assert merged[0]["metadata"][0]["rel"] == "legacy-metadata"
 
 
 def test_merge_io_fields_bbox_cwl_schema_added():
