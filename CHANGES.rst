@@ -12,6 +12,53 @@ Changes
 
 Changes:
 --------
+- Add `OGC API - Records` ``autodiscovery`` and ``local-resources-catalog`` (``query-parameters``, ``sorting``,
+  ``filtering``) conformance classes, ``ogc-catalog`` landing page links for ``/processes`` and ``/jobs``,
+  and ``recordsArrayName`` in their listings
+  (resolves `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
+- Add ``cql2/1.0`` ``basic-cql2``, ``cql2-json`` and ``cql2-text`` conformance classes
+  (resolves `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
+- Add ``keywords`` query parameter on ``GET /processes`` with ``,`` for AND, ``|`` for OR and ``!``/``~`` for NOT
+  (resolves `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
+- Add ``title`` and ``description`` query parameters on ``GET /processes`` for case-insensitive text search
+  (resolves `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
+- Add ``q`` and ``query`` phrase search with boundary-prefixed ``+`` (AND), ``-`` (NOT) and ``,`` (OR) over process
+  titles, descriptions and keywords. Preserve literal embedded/trailing signs and match flexible phrase whitespace
+  (resolves `#644 <https://github.com/crim-ca/weaver/issues/644>`_).
+- Add exact and inclusive ``lower/upper`` version range filtering on ``GET /processes``
+  (resolves `#627 <https://github.com/crim-ca/weaver/issues/627>`_).
+- Add ``sortby`` signed multi-field sorting on ``GET /processes`` and ``GET /jobs``, replacing the removed ``sort``
+  query parameter and its `CLI` ``--sort`` option
+  (resolves `#643 <https://github.com/crim-ca/weaver/issues/643>`_).
+- Add ``created`` datetime to `Process` and ``datetime`` query parameter on ``GET /processes`` matching it
+  (resolves `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
+- Add ``type`` query parameter on ``GET /processes`` matching `Process` types or `OGC API - Records` resource type URIs
+  (resolves `#642 <https://github.com/crim-ca/weaver/issues/642>`_ and
+  `#645 <https://github.com/crim-ca/weaver/issues/645>`_).
+- Add ``license`` query parameter on ``GET /processes`` matching ``license`` links or metadata
+  (resolves `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
+- Add `CQL2` ``filter`` query parameter on ``GET /processes`` and ``GET /jobs`` with ``filter-lang`` validation
+  (resolves `#640 <https://github.com/crim-ca/weaver/issues/640>`_).
+- Add `CLI` support for job listing ``datetime``, ``sortby``, ``filter`` and ``filter-lang`` parameters
+  (resolves `#640 <https://github.com/crim-ca/weaver/issues/640>`_ and
+  `#643 <https://github.com/crim-ca/weaver/issues/643>`_).
+- Add process search and filtering parameters to `CLI` and ``WeaverClient.capabilities()``, including CQL2-JSON and
+  list-based sorting (resolves `#102 <https://github.com/crim-ca/weaver/issues/102>`_,
+  `#640 <https://github.com/crim-ca/weaver/issues/640>`_, `#643 <https://github.com/crim-ca/weaver/issues/643>`_,
+  `#644 <https://github.com/crim-ca/weaver/issues/644>`_ and
+  `#642 <https://github.com/crim-ca/weaver/issues/642>`_).
+- Add ``/queryables/processes``, ``/queryables/jobs``, ``/sortables/processes`` and ``/sortables/jobs`` descriptions
+  generated from supported listing parameters, with ``/queryables`` and ``/sortables`` discovery links
+  (resolves `#646 <https://github.com/crim-ca/weaver/issues/646>`_).
+- Add `OGC API - Records` sorting, filtering and ``cql-filter`` conformance classes
+  (resolves `#641 <https://github.com/crim-ca/weaver/issues/641>`_).
+- Interpret ``+`` literally in request query strings, as defined by
+  `RFC 3986 <https://datatracker.ietf.org/doc/html/rfc3986>`_, instead of applying the form-style conversion
+  into a space. This allows ``+`` operators and ``+`` signs of ``q``, ``query``, ``sortby`` and ``datetime`` parameters
+  to be provided directly. A space must now be encoded as ``%20`` by direct `HTTP` clients.
+  The `CLI` and ``WeaverClient`` encode query parameters accordingly.
+- Add missing and clarify `OpenAPI` descriptions of listing query parameters such as ``page``, ``limit``, ``ignore``
+  and ``access``.
 - Add ``Tiff.get_bbox`` for GeoTIFF bounding boxes in WGS 84 and ``Tiff.get_byte_order`` for TIFF byte-order metadata.
 - Add static `STAC` Collections and Items for successful `Job` results under ``{jobID}-collection/``.
   The directory contains a STAC ``collection.json``, ``items/index.json`` (*GeoJSON FeatureCollection*)
@@ -55,7 +102,9 @@ Changes:
   `STAC` collection using ``http://www.opengis.net/def/format/ogcapi-processes/0/stac`` or the short alias ``stac``.
   Validate unsupported profiles at execution submission
   (relates to `#984 <https://github.com/crim-ca/weaver/issues/984>`_).
-- Add dynamic ``dataAccessAPIs`` reporting of process outputs in the process description.
+- Add dynamic ``dataAccessAPIs`` reporting of process outputs in the process description and advertise the
+  ``/req/ogc-process-description/data-access-apis`` conformance requirement
+  (relates to `#860 <https://github.com/crim-ca/weaver/issues/860>`_).
 - Add ``ContentType.APP_PROBLEM_JSON`` (``application/problem+json``) and apply it as ``Content-Type`` of all
   error responses with a JSON body matching the problem details structure.
 - Replace the ``/req/collection-input/referenced-collection`` conformance class by
@@ -98,6 +147,17 @@ Changes:
 
 Fixes:
 ------
+- Replace obsolete `OGC API - Common Part 1` collection declarations and leave inapplicable `Common Part 2`
+  collection and `Common Part 3` discovery requirements commented out.
+  Advertise `Records Part 1` queryables link and sortable discovery requirements for `Process` and `Job` catalogs.
+  Align queryables with filterable resource properties and reject unknown filter and sorting properties
+  (relates to `#102 <https://github.com/crim-ca/weaver/issues/102>`_).
+- Derive queryable definitions from existing `OpenAPI` schemas and configure generic `CQL2` translation in each store
+  (relates to `#646 <https://github.com/crim-ca/weaver/issues/646>`_).
+- Add missing `Job` listing ``self`` and JSON/HTML ``alternate`` links, preserving search and paging parameters.
+  Advertise alternate representations consistently for `Process` listings.
+- Advertise the `OGC API - Processes Part 1 Core v2.0` ``/conf/remote-collections`` class and correct its
+  access requirement URI to use ``/req/remote-collections/access``.
 - Fix missing commas in the conformance classes list that merged consecutive ``process-execute`` entries
   into a single invalid string.
 - Disable MongoDB service container logs in CI to avoid verbose cleanup output.
@@ -123,7 +183,7 @@ Changes:
   resolves `#990 <https://github.com/crim-ca/weaver/issues/990>`_).
 - Update from Node 24 to Node 26 in `base.dockerfile`.
 - Expand usage documentation with service discovery, configuration and caching, bounding-box and multiple-input
-  examples, workflow chaining, and quotation and billing operations 
+  examples, workflow chaining, and quotation and billing operations
   (resolves `#61 <https://github.com/crim-ca/weaver/issues/61>`_).
 - Clarify data-source and WPS registration fields, request-cache invalidation and bypass behavior, and supported
   `Request Options` parameters (relates to `#61 <https://github.com/crim-ca/weaver/issues/61>`_).
@@ -151,6 +211,7 @@ Changes:
 
 Fixes:
 ------
+- Fix paging links of ``GET /jobs`` not URL-encoding the provided query parameters.
 - Fix process version links and version-history listings for semantic versions with suffixes such as ``0.1.3.dev10``.
   Correct ``latest-version``, ``version-history``, ``predecessor-version``, ``successor-version`` and ``working-copy``
   links. Add ``current`` and ``working-copy-of`` links and make ``self`` and ``alternate`` links representation-aware

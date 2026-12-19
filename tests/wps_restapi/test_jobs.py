@@ -8,6 +8,7 @@ import logging
 import os
 import shutil
 import tempfile
+import urllib.parse
 import uuid
 import warnings
 from datetime import date
@@ -15,6 +16,7 @@ from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 import colander
+import jsonschema
 import mock
 import pytest
 from dateutil import parser as date_parser
@@ -25,8 +27,8 @@ from tests.functional.utils import JobUtils
 from tests.resources import load_example
 from tests.utils import (
     MockedRequest,
-    get_links,
     get_module_version,
+    get_navigation_links,
     get_test_weaver_app,
     mocked_dismiss_process,
     mocked_execute_celery,
@@ -51,6 +53,7 @@ from weaver.formats import ContentType, OutputFormat
 from weaver.notify import decrypt_email
 from weaver.processes.constants import JobInputsOutputsSchema, JobStatusProfileSchema, JobStatusType
 from weaver.processes.wps_testing import WpsTestProcess
+from weaver.sort import Sort, SortMethods
 from weaver.status import JOB_STATUS_CATEGORIES, Status, StatusCategory
 from weaver.utils import Version, compute_file_digest_multibase, explode_headers, get_path_kvp, now
 from weaver.visibility import Visibility
@@ -314,7 +317,93 @@ class WpsRestApiJobsTest(JobUtils):
             total += grouped_jobs["count"]
         assert total == response.json["total"]
 
-    @pytest.mark.oap_part1
+    @pytest.mark.oar_part1
+    def test_get_jobs_queryables(self):
+        # type: () -> None
+        """
+        Tests that job queryables advertise supported filters.
+        """
+        resp = self.app.get("/queryables/jobs", headers={"Accept": ContentType.APP_SCHEMA_JSON})
+        assert resp.status_code == 200, resp.text
+        assert resp.content_type == ContentType.APP_SCHEMA_JSON
+        assert resp.json["$schema"] == jsonschema.Draft202012Validator.META_SCHEMA["$id"]
+        assert resp.json["$id"].endswith("/queryables/jobs")
+        jsonschema.Draft202012Validator.check_schema(resp.json)
+        assert set(resp.json["properties"]) == {
+            "id", "status", "processID", "provider", "created", "started", "finished",
+        }
+        assert resp.json["properties"]["created"]["format"] == "date-time"
+        assert not jsonschema.Draft202012Validator(resp.json).is_valid({"unknown": "value"})
+        landing = self.app.get("/", headers=self.json_headers)
+        assert any(
+            link["rel"] == sd.OGC_API_REL_QUERYABLES_URI
+            and link["href"].endswith("/queryables/jobs")
+            for link in landing.json["links"]
+        )
+
+    @parameterized.expand([
+        ("id", 200),
+        ("status", 200),
+        ("created", 200),
+        ("page", 400),
+        ("unknown", 400),
+    ])
+    @pytest.mark.oar_part1
+    def test_get_jobs_queryables_filter_fields(self, field, status):
+        # type: (str, int) -> None
+        """
+        Tests that discovered job properties can be used in filter expressions.
+
+        The ``page`` HTTP query parameter controls pagination, but is not a queryable resource property.
+        Both ``page`` and the unsupported ``unknown`` property must therefore be rejected inside filter expressions.
+        """
+        listing = self.app.get("/jobs", headers=self.json_headers).json
+        link = next(link for link in listing["links"] if link["rel"] == sd.OGC_API_REL_QUERYABLES_URI)
+        schema = self.app.get(link["href"], headers={"Accept": ContentType.APP_SCHEMA_JSON}).json
+        assert (field in schema["properties"]) == (status == 200)
+        path = get_path_kvp("/jobs", filter=f"{field} IS NULL")
+        self.app.get(path, headers=self.json_headers, status=status)
+
+    @pytest.mark.oar_part1
+    def test_get_jobs_sortables(self):
+        # type: () -> None
+        """
+        Tests that job sortables describe the fields accepted by ``sortby``.
+        """
+        resp = self.app.get("/sortables/jobs", headers={"Accept": ContentType.APP_SCHEMA_JSON})
+        assert resp.status_code == 200, resp.text
+        assert resp.content_type == ContentType.APP_SCHEMA_JSON
+        assert resp.json["$schema"] == jsonschema.Draft202012Validator.META_SCHEMA["$id"]
+        assert resp.json["$id"].endswith("/sortables/jobs")
+        jsonschema.Draft202012Validator.check_schema(resp.json)
+        assert not jsonschema.Draft202012Validator(resp.json).is_valid({"unknown": "value"})
+        self.app.get("/jobs", params={"sortby": "unknown"}, headers=self.json_headers, status=400)
+        assert set(resp.json["properties"]) == set(SortMethods.JOB)
+        assert resp.json["properties"][Sort.FINISHED]["format"] == "date-time"
+
+        spec = self.app.get("/json", headers=self.json_headers).json
+        assert "/sortables/jobs" in spec["paths"]
+        sortby_params = [param for name, param in spec["components"]["parameters"].items() if name.endswith(".sortby")]
+        assert sortby_params
+        sortby_param = sortby_params[0]
+        assert sortby_param["style"] == "form"
+        assert sortby_param["explode"] is False
+        assert sortby_param["schema"]["type"] == "array"
+
+        for path in ["/", "/jobs"]:
+            links = self.app.get(path, headers=self.json_headers).json["links"]
+            assert any(
+                link["rel"] == sd.OGC_API_REL_SORTABLES_URI and link["href"].endswith("/sortables/jobs")
+                for link in links
+            ), path
+
+    @pytest.mark.oar_part1
+    def test_get_jobs_records_array_name(self):
+        resp = self.app.get(sd.jobs_service.path, headers=self.json_headers)
+        assert resp.status_code == 200
+        assert resp.json["recordsArrayName"] == "jobs"
+        assert "jobs" in resp.json
+
     def test_get_jobs_normal_paged(self):
         resp = self.app.get(sd.jobs_service.path, headers=self.json_headers)
         self.check_basic_jobs_info(resp)
@@ -479,6 +568,54 @@ class WpsRestApiJobsTest(JobUtils):
         """
         self.template_get_jobs_valid_grouping_by_service_provider("provider")
 
+    @parameterized.expand([
+        (True, False),
+        (False, False),
+        (True, True),
+    ])
+    @pytest.mark.html
+    @pytest.mark.oap_part1
+    def test_get_jobs_links_representations(self, html_enabled, grouped):
+        # type: (bool, bool) -> None
+        """
+        Tests that ``self`` and ``alternate`` :term:`Job` listing links preserve filters, sorting and pagination.
+
+        ``alternate`` links for :term:`HTML` are omitted when rendering is disabled or grouped results are requested.
+        """
+        settings = {"weaver.wps_restapi_html": html_enabled}
+        query = {"process": self.process_public.identifier, "sortby": "%2Bcreated", "page": 0, "limit": 2}
+        if grouped:
+            query["groups"] = "process"
+        with mock.patch.dict(self.app.app.registry.settings, settings):
+            response = self.app.get(get_path_kvp("/jobs", **query), headers=self.json_headers)
+            body = response.json
+            self_links = [link for link in body["links"] if link["rel"] == "self"]
+            assert len(self_links) == 1
+            self_link = self_links[0]
+            assert self_link["type"] == ContentType.APP_JSON
+            params = urllib.parse.parse_qs(urllib.parse.urlparse(self_link["href"]).query)
+            assert params["process"] == [self.process_public.identifier]
+            assert params["sortby"] == ["+created"]
+            assert params["page"] == ["0"]
+            assert params["limit"] == ["2"]
+            same = self.app.get(self_link["href"])
+            key = "groups" if grouped else "jobs"
+            assert same.json[key] == body[key]
+            html_links = [
+                link for link in body["links"]
+                if link["rel"] == "alternate" and link["type"] == ContentType.TEXT_HTML
+            ]
+            assert len(html_links) == int(html_enabled and not grouped)
+            if html_links:
+                alternate = self.app.get(html_links[0]["href"])
+                assert alternate.content_type == ContentType.TEXT_HTML
+                headers = alternate.headers.getall("Link")
+                assert any('rel="self"' in link and f'type="{ContentType.TEXT_HTML}"' in link for link in headers)
+                assert any(
+                    'rel="alternate"' in link and f'type="{ContentType.APP_JSON}"' in link and "f=json" in link
+                    for link in headers
+                )
+
     @pytest.mark.oap_part1
     def test_get_jobs_links_navigation(self):
         """
@@ -502,7 +639,7 @@ class WpsRestApiJobsTest(JobUtils):
         limit_kvp = f"limit={limit}"
         path = get_path_kvp(sd.jobs_service.path, limit=limit)
         resp = self.app.get(path, headers=self.json_headers)
-        links = get_links(resp.json["links"])
+        links = get_navigation_links(resp.json["links"], media_type=ContentType.APP_JSON)
         assert resp.json["total"] == expect_jobs_visible
         assert len(resp.json["jobs"]) == limit
         assert links["alternate"] is None
@@ -517,7 +654,7 @@ class WpsRestApiJobsTest(JobUtils):
 
         path = get_path_kvp(sd.jobs_service.path, limit=limit, page=2)
         resp = self.app.get(path, headers=self.json_headers)
-        links = get_links(resp.json["links"])
+        links = get_navigation_links(resp.json["links"], media_type=ContentType.APP_JSON)
         assert len(resp.json["jobs"]) == limit
         assert links["alternate"] is None
         assert links["collection"] == jobs_url
@@ -531,7 +668,7 @@ class WpsRestApiJobsTest(JobUtils):
 
         path = get_path_kvp(sd.jobs_service.path, limit=limit, page=last)
         resp = self.app.get(path, headers=self.json_headers)
-        links = get_links(resp.json["links"])
+        links = get_navigation_links(resp.json["links"], media_type=ContentType.APP_JSON)
         assert len(resp.json["jobs"]) == 1, "last page should show only remaining jobs within limit"
         assert links["alternate"] is None
         assert links["collection"] == jobs_url
@@ -553,7 +690,7 @@ class WpsRestApiJobsTest(JobUtils):
 
         path = get_path_kvp(sd.jobs_service.path, limit=limit, page=1, process=p_id)
         resp = self.app.get(path, headers=self.json_headers)
-        links = get_links(resp.json["links"])
+        links = get_navigation_links(resp.json["links"], media_type=ContentType.APP_JSON)
         assert len(resp.json["jobs"]) == 1, "last page should show only remaining jobs within limit"
         assert links["alternate"].startswith(p_j_url) and p_kvp not in links["alternate"]
         assert limit_kvp in links["alternate"] and "page=1" in links["alternate"], "alt link should also have filters"
@@ -569,7 +706,7 @@ class WpsRestApiJobsTest(JobUtils):
 
         path = get_path_kvp(sd.process_jobs_service.path.format(process_id=p_id), limit=limit, page=0)
         resp = self.app.get(path, headers=self.json_headers)
-        links = get_links(resp.json["links"])
+        links = get_navigation_links(resp.json["links"], media_type=ContentType.APP_JSON)
         assert len(resp.json["jobs"]) == limit
         assert links["alternate"].startswith(jobs_url) and f"process={p_id}" in links["alternate"]
         assert limit_kvp in links["alternate"] and "page=0" in links["alternate"], "alt link should also have filters"
@@ -587,7 +724,7 @@ class WpsRestApiJobsTest(JobUtils):
         limit_kvp = f"limit={limit_over_total}"
         path = get_path_kvp(sd.jobs_service.path, limit=limit_over_total)
         resp = self.app.get(path, headers=self.json_headers)
-        links = get_links(resp.json["links"])
+        links = get_navigation_links(resp.json["links"], media_type=ContentType.APP_JSON)
         assert len(resp.json["jobs"]) == expect_jobs_visible
         assert links["alternate"] is None
         assert links["collection"] == jobs_url
@@ -1072,6 +1209,62 @@ class WpsRestApiJobsTest(JobUtils):
         schema_prefix = sd.GetProcessJobsQuery.__name__
         assert not resp.json["components"]["parameters"][f"{schema_prefix}.page"]["required"]
         assert not resp.json["components"]["parameters"][f"{schema_prefix}.limit"]["required"]
+
+    @pytest.mark.oar_part1
+    def test_get_jobs_sortby(self):
+        """
+        Tests that ``sortby`` applies signed fields, with ``-created`` as the default direction of ``created``.
+        """
+        for query, reverse in [
+            ({}, True), ({"sortby": "-created"}, True), ({"sortby": "created"}, True),
+            ({"sortby": "%2Bcreated"}, False),
+        ]:
+            path = get_path_kvp(sd.jobs_service.path, detail=True, **query)
+            resp = self.app.get(path, headers=self.json_headers)
+            assert resp.status_code == 200, resp.text
+            created = [job["created"] for job in resp.json["jobs"]]
+            assert len(created) > 1
+            assert created == sorted(created, reverse=reverse), query
+
+    @pytest.mark.oar_part1
+    def test_get_jobs_filter_cql2(self):
+        """
+        Tests that a :term:`CQL2` ``filter`` is applied by the same job listing aggregation as other query parameters.
+        """
+        path = get_path_kvp(sd.jobs_service.path, detail=False, status=Status.SUCCESSFUL)
+        expected = self.app.get(path, headers=self.json_headers).json["jobs"]
+        assert expected
+        path = get_path_kvp(sd.jobs_service.path, detail=False, filter=f"status = '{Status.SUCCESSFUL}'")
+        resp = self.app.get(path, headers=self.json_headers)
+        assert resp.status_code == 200, resp.text
+        assert sorted(resp.json["jobs"]) == sorted(expected)
+
+        path = get_path_kvp(
+            sd.jobs_service.path, detail=False, filter="created AFTER 2000-01-01T00:00:00Z", **{"filter-lang": "ecql"}
+        )
+        total = self.app.get(get_path_kvp(sd.jobs_service.path, detail=False), headers=self.json_headers).json["total"]
+        resp = self.app.get(path, headers=self.json_headers)
+        assert resp.status_code == 200, resp.text
+        assert resp.json["total"] == total
+
+    @pytest.mark.oar_part1
+    def test_get_jobs_filter_cql2_invalid(self):
+        path = get_path_kvp(sd.jobs_service.path, filter="unknown = 'x'")
+        resp = self.app.get(path, headers=self.json_headers, expect_errors=True)
+        assert resp.status_code == 400
+
+    @pytest.mark.oar_part1
+    @pytest.mark.oap_part1
+    def test_get_jobs_filter_language_invalid(self):
+        # type: () -> None
+        """
+        Tests that unsupported :term:`CQL2` filter languages are rejected rather than inferred.
+        """
+        response = self.app.get(
+            sd.jobs_service.path, params={"filter": "status IS NOT NULL", "filter-lang": "invalid"},
+            headers=self.json_headers, expect_errors=True,
+        )
+        assert response.status_code == 400, response.text
 
     def test_get_jobs_filter_by_tags_single(self):
         path = get_path_kvp(sd.jobs_service.path, tags="unique", detail=False)
@@ -4037,10 +4230,18 @@ class WpsRestApiJobsTest(JobUtils):
 
     @pytest.mark.job
     @pytest.mark.collection
+    @pytest.mark.oap_part1
     def test_process_description_data_access_apis_dynamic(self):
         """
         Tests that ``dataAccessAPIs`` are reported dynamically according to the current configuration.
         """
+        conformance = self.app.get(
+            sd.api_conformance_service.path, params={"category": "req"}, headers=self.json_headers,
+        )
+        assert (
+            f"{sd.OGC_API_PROC_PART1_V2_BASE_URI}/req/ogc-process-description/data-access-apis"
+            in conformance.json["conformsTo"]
+        )
         process = self.process_store.fetch_by_id(self.process_public.identifier)
         for enabled, api, expect in [(False, None, None), (True, None, None), (True, "https://stac", ["stac"])]:
             settings = {"weaver.job_collection": enabled, "weaver.job_collection_stac_api_public_url": api}
@@ -4723,6 +4924,6 @@ def test_get_job_status_profile_valid(accept_profile, query_profile, expected_pr
     queries = {"profile": query_profile} if query_profile else {}
     headers = {"Accept": ContentType.APP_JSON}
     headers.update({"Accept-Profile": accept_profile} if accept_profile else {})
-    request = MockedRequest(params=queries, headers=headers)
+    request = MockedRequest(params=queries, query_string=urllib.parse.urlencode(queries), headers=headers)
     profile, _ = get_job_status_schema(request)
     assert profile == expected_profile

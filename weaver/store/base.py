@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     import datetime
     from typing import Any, Dict, List, Optional, Tuple, Union
 
+    from pygeofilter.ast import AstType
     from pyramid.request import Request
     from pywps import Process as ProcessWPS
 
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
         ExecutionSubscribers,
         JSON,
         MetadataQueryScope,
+        OpenAPISchema,
         SettingsType,
         TypedDict
     )
@@ -101,6 +103,14 @@ class StoreProcesses(StoreInterface):
     type = get_args(StoreProcessesType)[0]
 
     @abc.abstractmethod
+    def get_queryables(self):
+        # type: () -> Dict[str, OpenAPISchema]
+        """
+        Describes the resource properties supported by filter expressions.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def save_process(self, process, overwrite=True):
         # type: (Union[Process, ProcessWPS], bool) -> Process
         raise NotImplementedError
@@ -121,6 +131,17 @@ class StoreProcesses(StoreInterface):
                        process=None,        # type: Optional[str]
                        identifiers=None,    # type: Optional[List[str]]
                        metadata=None,       # type: Optional[List[Tuple[MetadataQueryScope, str, str]]]
+                       keywords=None,       # type: Optional[str]
+                       title=None,          # type: Optional[str]
+                       description=None,    # type: Optional[str]
+                       q=None,              # type: Optional[str]
+                       query=None,          # type: Optional[str]
+                       version=None,        # type: Optional[str]
+                       sortby=None,         # type: Optional[List[str]]
+                       datetime_interval=None,  # type: Optional[DatetimeIntervalType]
+                       license=None,        # type: Optional[str]
+                       type=None,           # type: Optional[str]
+                       filter_ast=None,     # type: Optional[AstType]
                        ):                   # type: (...) -> Union[List[Process], Tuple[List[Process], int]]
         raise NotImplementedError
 
@@ -167,6 +188,14 @@ class StoreProcesses(StoreInterface):
 
 class StoreJobs(StoreInterface):
     type = get_args(StoreJobsType)[0]
+
+    @abc.abstractmethod
+    def get_queryables(self):
+        # type: () -> Dict[str, OpenAPISchema]
+        """
+        Describes the resource properties supported by filter expressions.
+        """
+        raise NotImplementedError
 
     @abc.abstractmethod
     def save_job(self,
@@ -228,6 +257,8 @@ class StoreJobs(StoreInterface):
                   access=None,              # type: Optional[str]
                   status=None,              # type: Optional[AnyStatusSearch, List[AnyStatusSearch]]
                   sort=None,                # type: Optional[AnySortType]
+                  sortby=None,              # type: Optional[List[str]]
+                  filter_ast=None,          # type: Optional[AstType]
                   page=0,                   # type: Optional[int]
                   limit=10,                 # type: Optional[int]
                   min_duration=None,        # type: Optional[int]
