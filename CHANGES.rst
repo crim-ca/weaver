@@ -12,6 +12,19 @@ Changes
 
 Changes:
 --------
+- No change.
+
+Fixes:
+------
+- No change.
+
+.. _changes_6.20.0:
+
+`6.20.0 <https://github.com/crim-ca/weaver/tree/6.20.0>`_ (2026-12-19)
+====================================================================================================================
+
+Changes:
+--------
 - Add `OGC API - Records` ``autodiscovery`` and ``local-resources-catalog`` (``query-parameters``, ``sorting``,
   ``filtering``) conformance classes, ``ogc-catalog`` landing page links for ``/processes`` and ``/jobs``,
   and ``recordsArrayName`` in their listings
