@@ -551,7 +551,7 @@ def get_any_value(
     pop=False,      # type: bool
     key=False,      # type: bool
     extras=None,    # type: Optional[List[str]]
-):                  # type: (...) -> Union[AnyValueType, List[AnyValueType]]
+):                  # type: (...) -> JSON
     """
     Retrieves a dictionary `value-like` key using multiple common variations ``[href, value, reference, data]``.
 
