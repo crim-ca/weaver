@@ -3414,6 +3414,9 @@ def wps2json_io(io_wps, forced_fields=False):
         raise PackageTypeError("Invalid type definition expected to have a 'json' property.")
 
     io_wps_json = io_wps.json  # type: JSON  # noqa
+    io_metadata = get_field(io_wps, "metadata", search_variations=True)
+    if io_metadata:
+        io_wps_json["metadata"] = io_metadata
 
     # transfer additional fields normally undefined for outputs if available in original object (forcefully added)
     # when they are requested for further processing operations (eg: later OAS conversion)
@@ -3438,9 +3441,9 @@ def wps2json_io(io_wps, forced_fields=False):
     replace_func = {
         "maxOccurs": str,
         "minOccurs": str,
-        # 'force=True' since pywps's own 'io_wps.json' representation already converted 'metadata' entries
-        # to plain dicts (losing any 'rel' attribute set dynamically on the original 'Metadata' object),
-        # and 'rel' must be resolved (fallback from 'title'/'role') even for plain dict entries in this case
+        # 'force=True' since PyWPS's 'io_wps.json' representation converts metadata entries to plain dicts, which can
+        # lose any 'rel' dynamically assigned to the original 'Metadata' object. The original metadata is used above
+        # when available, while 'rel' must still be resolved (fallback from 'title'/'role') for plain dict entries.
         "metadata": lambda metadata: [metadata2json(meta, force=True) for meta in metadata]
     }
     remove = [
