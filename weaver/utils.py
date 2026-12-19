@@ -543,8 +543,15 @@ def get_any_id(info, default=None, pop=False, key=False):
     return default
 
 
-def get_any_value(info, default=None, file=True, data=True, pop=False, key=False, extras=None):
-    # type: (MutableMapping[str, Any], Any, bool, bool, bool, bool, Optional[List[str]]) -> AnyValueType
+def get_any_value(
+    info,           # type: MutableMapping[str, Any]
+    default=None,   # type: Any
+    file=True,      # type: bool
+    data=True,      # type: bool
+    pop=False,      # type: bool
+    key=False,      # type: bool
+    extras=None,    # type: Optional[List[str]]
+):                  # type: (...) -> Union[AnyValueType, List[AnyValueType]]
     """
     Retrieves a dictionary `value-like` key using multiple common variations ``[href, value, reference, data]``.
 
