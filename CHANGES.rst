@@ -16,7 +16,7 @@ Changes:
 
 Fixes:
 ------
-- No change.
+- Fix the OAI-ORE aggregates reference in provenance documentation.
 
 .. _changes_6.20.0:
 
