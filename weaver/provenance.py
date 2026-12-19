@@ -482,7 +482,7 @@ class WeaverResearchObject(ResearchObject):
         Each result is also aggregated (``ore:aggregates``) by both entities for non-PROV parsers.
 
         .. seealso::
-            - https://www.openarchives.org/ore/1.0/vocabulary#ore:aggregates
+            - https://www.openarchives.org/ore/1.0/vocabulary#ore-aggregates
             - https://www.w3.org/TR/prov-dm/#term-membership
         """
         document = self.prov_document
