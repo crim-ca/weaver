@@ -1801,7 +1801,6 @@ class DeployMinMaxOccurs(ExtendedMappingSchema):
 class ProcessDescriptionType(DescriptionBase, DescriptionExtra):
     id = ProcessIdentifierTag()
     version = Version(missing=None, default=None, example="1.2.3")
-    created = ExtendedSchemaNode(DateTime(), missing=drop, description="Timestamp when the process was registered.")
     mutable = ExtendedSchemaNode(Boolean(), default=True, description=(
         "Indicates if the process is mutable (dynamically deployed), or immutable (builtin with this instance)."
     ))
@@ -4630,6 +4629,7 @@ class ProcessSummary(
     """
     Summary process definition.
     """
+    created = ExtendedSchemaNode(DateTime(), missing=drop, description="Timestamp when the process was registered.")
     _schema = f"{OGC_API_PROC_PART1_SCHEMAS}/processSummary.yaml"
     _sort_first = PROCESS_DESCRIPTION_FIELD_FIRST
     _sort_after = PROCESS_DESCRIPTION_FIELD_AFTER
