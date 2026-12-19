@@ -17,6 +17,7 @@ Changes:
 Fixes:
 ------
 - Fix the OAI-ORE aggregates reference in provenance documentation.
+- Preserve input and output metadata profile relations when merging deployed process descriptions with CWL packages.
 
 .. _changes_6.20.0:
 
