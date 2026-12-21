@@ -122,7 +122,7 @@ ruamel.yaml>=0.19.1
 schema-salad>=8.10.20261106141337,<9
 shapely
 simplejson
-urllib3>=2.8.0
+urllib3>=2.8.1
 urlmatch
 xmltodict>=1.1.1
 webob
